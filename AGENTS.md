@@ -9,6 +9,7 @@ Mnemo is an open-source local MCP server that lets coding agents share one set o
 ## Rules
 
 - **Language**: communicate, and write docs, code, comments and commit messages, in English. Text that Mnemo produces for agents at runtime follows the OS locale (design §4.5).
+- **Translations**: `README.md` and `docs/DESIGN.md` have Simplified Chinese versions (`*.zh-CN.md`). English is the source of truth; any change to an English doc updates its translation in the same commit.
 - **No personal data in the repo**: no real names, local paths, project names or memory content in code, docs, tests or commit messages. Examples use made-up ones (`alice`, `~/code/shop`). Memories, state and leases live in `~/.mnemo/` and the agents' own directories.
 - **Generic by default**: nothing may depend on one user's machine or set of agents. Per-agent differences go in the adapter table (`agents.py`). Every config key is optional; Mnemo works with no config file.
 - **Write only this repo**: never write to other repositories.

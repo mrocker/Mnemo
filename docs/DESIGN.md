@@ -1,5 +1,7 @@
 # Mnemo Design v0.4
 
+English | [简体中文](DESIGN.zh-CN.md)
+
 > 2026-12-20 · Status: **direction settled**, P1 not started. Implementation order in §10.
 
 ## 0. In one sentence

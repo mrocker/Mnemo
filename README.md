@@ -1,5 +1,7 @@
 # Mnemo
 
+English | [简体中文](README.zh-CN.md)
+
 Shared memory and handoff for coding agents. One local MCP server lets Claude Code, Codex and Antigravity CLI (agy), and any other MCP-capable agent, use the same memories and pick up each other's work across all your projects.
 
 - **Global layer**: one short file, `~/.mnemo/global.md`, that every agent reads at the start of every session: who you are and how you work.
