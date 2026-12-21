@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv build --wheel && uv tool install dist/*.whl
+      - run: uv build --wheel && uv tool install --python 3.13 mnemo-agents --find-links dist
       - name: install touches only ~/.mnemo when no agent is on PATH
         run: |
           export PATH="$HOME/.local/bin:/usr/bin:/bin"

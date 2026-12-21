@@ -2,7 +2,7 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
-> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–5 of 6 done (acceptance results: [ACCEPTANCE.md](ACCEPTANCE.md)). Implementation order in §10.
+> 2026-12-21 · Status: **P1 done**: version 0.1.0, package `mnemo-agents`, not yet published on PyPI. Acceptance results: [ACCEPTANCE.md](ACCEPTANCE.md). Implementation order in §10.
 
 ## 0. In one sentence
 
@@ -158,7 +158,7 @@ Mnemo never calls an LLM. Which memories are relevant, and whether to trust them
 
 ### 4.5 Runtime language
 
-- Text that agents read follows the OS locale: the session-start injection, state.md headings, MCP tool descriptions, and the `global.md` template. Error messages, CLI output and logs stay in English.
+- Text that agents read follows the OS locale: the session-start injection, state.md headings, MCP tool descriptions, and the `global.md` template. Error messages and CLI output stay in English.
 - Locale lookup: `LC_ALL`, then `LC_MESSAGES`, then `LANG`. `zh*` means Chinese; anything else means English. `language` in config.toml overrides it.
 - Hooks and MCP servers inherit the agent's environment, which may have no locale variables, for example when the agent was launched from a GUI. They then fall back to English; setting `language` fixes that.
 - P1 ships two plain string tables, `en` and `zh`. Adding a language means adding a table.
@@ -179,8 +179,7 @@ Mnemo never calls an LLM. Which memories are relevant, and whether to trust them
     memory/             project memories, when Claude Code isn't installed
     lease.json          lease (P2)
   locks/                one lock file per memory store, taken while updating its MEMORY.md
-  backups/<timestamp>/  external config files backed up by install, with manifest.json
-  log/mnemo.log         one line per write or install operation
+  backups/<timestamp>-<command>/  files backed up by install / uninstall, with manifest.json
 ```
 
 Every key in `config.toml` is optional, and Mnemo runs without the file:

@@ -4,7 +4,7 @@ Mnemo is an open-source local MCP server that lets coding agents share one set o
 
 ## Status
 
-**Design v0.4 settled; P1 in progress, steps 1–5 of 6 done** (everything in P1 works and passed acceptance, see `docs/ACCEPTANCE.md`; release is next). Follow the steps in §10 of `docs/DESIGN.md`. Run tests with `uv run pytest`. The repo's `.mcp.json` registers the development server with Claude Code for this repo only. On a dev machine, install the command with `uv tool install --editable .` and run `mnemo install` from a normal shell, not `uv run`, so agents point at the installed `mnemo` rather than `.venv`. Show the maintainer the `install --dry-run` change list before changing what `install` writes.
+**P1 done** (design v0.4; version 0.1.0; PyPI package `mnemo-agents`, not published yet). Acceptance results are in `docs/ACCEPTANCE.md`. Publishing and the next phase (P2, §13 of `docs/DESIGN.md`) wait for the maintainer. Run tests with `uv run pytest`. The repo's `.mcp.json` registers the development server with Claude Code for this repo only. On a dev machine, install the command with `uv tool install --editable .` and run `mnemo install` from a normal shell, not `uv run`, so agents point at the installed `mnemo` rather than `.venv`. Show the maintainer the `install --dry-run` change list before changing what `install` writes.
 
 ## Rules
 

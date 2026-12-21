@@ -2,7 +2,7 @@
 
 [English](DESIGN.md) | 简体中文
 
-> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成前 5 步（验收结果见 [ACCEPTANCE.md](ACCEPTANCE.md)，英文）。实施顺序见第 10 节。
+> 2026-12-21 · 状态：**P1 已完成**：版本 0.1.0，包名 `mnemo-agents`，尚未发布到 PyPI。验收结果见 [ACCEPTANCE.md](ACCEPTANCE.md)（英文）。实施顺序见第 10 节。
 > 本文译自英文版，两者不一致时以英文版为准。
 
 ## 0. 一句话
@@ -158,7 +158,7 @@ Mnemo 不调用任何 LLM。哪条记忆相关、该不该采信，都由调用�
 
 ### 4.5 运行时语言
 
-- Agent 会读到的文本跟随系统 locale：开场注入、state.md 的段落标题、MCP 工具描述、`global.md` 模板。错误信息、命令行输出和日志保持英文。
+- Agent 会读到的文本跟随系统 locale：开场注入、state.md 的段落标题、MCP 工具描述、`global.md` 模板。错误信息和命令行输出保持英文。
 - locale 的查找顺序：`LC_ALL`，然后 `LC_MESSAGES`，然后 `LANG`。以 `zh` 开头的用中文，其他一律用英文。config.toml 里的 `language` 优先于系统设置。
 - hook 和 MCP 服务继承 Agent 的环境变量，可能拿不到 locale（比如 Agent 是从图形界面启动的）。这时回落到英文，配上 `language` 就能解决。
 - P1 内置 `en` 和 `zh` 两张字符串表。新增一种语言就是加一张表。
@@ -179,8 +179,7 @@ Mnemo 不调用任何 LLM。哪条记忆相关、该不该采信，都由调用�
     memory/             项目记忆（没装 Claude Code 时）
     lease.json          租约（P2）
   locks/                每个记忆库一个锁文件，更新它的 MEMORY.md 时加锁
-  backups/<时间戳>/      install 时备份的外部配置，附 manifest.json
-  log/mnemo.log         写入和安装操作日志，一行一条
+  backups/<时间戳>-<命令>/  install / uninstall 时备份的文件，附 manifest.json
 ```
 
 `config.toml` 的每一项都是可选的，没有这个文件 Mnemo 也能运行：

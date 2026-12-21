@@ -1,11 +1,24 @@
 [project]
-name = "mnemo"  # PyPI name still to be decided: "mnemo" is taken there (design §10, step 6)
-version = "0.0.1"
+name = "mnemo-agents"  # "mnemo" is taken on PyPI; the command and the import package are still `mnemo`
+version = "0.1.0"
 description = "Shared memory and handoff for coding agents: one local MCP server for Claude Code, Codex, Antigravity CLI and other MCP agents"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2.4.0",
+]
+keywords = ["mcp", "memory", "handoff", "coding-agents", "claude-code", "codex"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development",
 ]
 
 [project.scripts]
@@ -15,8 +28,11 @@ mnemo = "mnemo.cli:main"
 dev = ["pytest>=8"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mnemo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
