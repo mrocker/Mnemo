@@ -23,6 +23,12 @@ def store_dirs(project: Path) -> list[Path]:
     return [d for d in candidates if d.is_dir()]
 
 
+def write_dir(project: Path) -> Path:
+    """Where new entries go (D1): Claude's memory dir when Claude Code is installed, else Mnemo's."""
+    base = claude_dir() if claude_dir().is_dir() else mnemo_dir()
+    return base / "projects" / slug(project) / "memory"
+
+
 def resolve(project: str, cfg: Config) -> Path:
     """Turn a path or a bare name into the project directory."""
     path = _lookup(project, cfg) if _is_name(project) else Path(project).expanduser().resolve()

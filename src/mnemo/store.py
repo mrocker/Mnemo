@@ -1,10 +1,24 @@
-"""Memory entries: frontmatter parsing and reading (design §5.2)."""
+"""Memory entries: reading and writing (design §4.2 write rules, §5.2 format)."""
 
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import stat
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
+from .config import mnemo_dir
+
 INDEX = "MEMORY.md"
+INBOX = "global.inbox.md"
+TYPES = ("user", "feedback", "project", "reference")
+NAME = re.compile(r"[a-z0-9_-]+")
 
 
 @dataclass(frozen=True)
@@ -17,6 +31,9 @@ class Entry:
     agent: str
     body: str
     mtime: float
+
+
+# --- reading -------------------------------------------------------------
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
@@ -60,7 +77,109 @@ def entries(dirs: Iterable[Path]) -> Iterator[Entry]:
                 yield load(path)
 
 
+# --- writing -------------------------------------------------------------
+
+
+def write_entry(store: Path, name: str, description: str, type: str, body: str, agent: str) -> Path:
+    """Create or overwrite <name>.md, then update its line in MEMORY.md."""
+    _check(name, type)
+    description = " ".join(description.split())
+    store.mkdir(parents=True, exist_ok=True)
+    path = store / f"{name}.md"
+    atomic_write(
+        path,
+        f"---\nname: {name}\ndescription: {yaml_scalar(description)}\nmetadata:\n"
+        f"  type: {type}\n  agent: {yaml_scalar(agent)}\n  modified: {_now()}\n---\n{body.strip()}\n",
+    )
+    _upsert_index(store, name, description)
+    return path
+
+
+def propose_global(name: str, description: str, type: str, body: str, agent: str) -> Path:
+    """Append a proposed global-layer change to the inbox for the user to merge (design §4.1)."""
+    _check(name, type)
+    path = mnemo_dir() / INBOX
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"## {name} ({type}) · {agent} · {_now()}\n{' '.join(description.split())}\n\n{body.strip()}\n\n")
+    return path
+
+
+def atomic_write(path: Path, text: str) -> None:
+    """Write a temp file beside `path`, keep the old file's mode, then replace in one step."""
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        if path.exists():
+            os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def yaml_scalar(value: str) -> str:
+    """Plain when obviously safe in YAML, else double-quoted (a JSON string is valid YAML)."""
+    return value if re.fullmatch(r"[\w./@+-]+", value) else json.dumps(value, ensure_ascii=False)
+
+
+def _upsert_index(store: Path, name: str, description: str) -> None:
+    """Replace the entry's MEMORY.md line, found by the file name in its link, or append it.
+
+    The lock only stops other Mnemo processes. Claude Code's native memory writes MEMORY.md
+    without it, so re-check mtime right before replacing and redo the edit if it moved.
+    """
+    index = store / INDEX
+    line = f"- [{name}]({name}.md) — {description}"
+    link = re.compile(rf"^.*\]\({re.escape(name)}\.md\).*$", re.M)
+    with _lock(store):
+        for _ in range(5):
+            before = _mtime(index)
+            text = _read(index)
+            new, found = link.subn(lambda _: line, text, count=1)
+            if not found:
+                new = text + ("\n" if text and not text.endswith("\n") else "") + line + "\n"
+            if _mtime(index) == before:
+                atomic_write(index, new)
+                return
+    raise RuntimeError(f"{index} kept changing while Mnemo tried to update it")
+
+
+@contextmanager
+def _lock(store: Path) -> Iterator[None]:
+    locks = mnemo_dir() / "locks"
+    locks.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(str(store).encode()).hexdigest()[:16]  # a slug of a deep path can pass 255 bytes
+    with open(locks / f"{key}.lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def _read(index: Path) -> str:
+    return index.read_text(encoding="utf-8") if index.exists() else ""
+
+
+def _mtime(path: Path) -> int | None:
+    return path.stat().st_mtime_ns if path.exists() else None
+
+
+def _check(name: str, type: str) -> None:
+    if not NAME.fullmatch(name):
+        raise ValueError(f"name must match [a-z0-9_-]+ (it becomes the file name): {name!r}")
+    if type not in TYPES:
+        raise ValueError(f"type must be one of {', '.join(TYPES)}: {type!r}")
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
 def _unquote(value: str) -> str:
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-        return value[1:-1]
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value[1:-1]
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
     return value

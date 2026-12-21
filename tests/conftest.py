@@ -8,6 +8,14 @@ from mnemo.project import slug
 FIXTURES = Path(__file__).parent / "fixtures" / "memories"
 
 
+@pytest.fixture(autouse=True)
+def english(monkeypatch):
+    """A known locale; tests that need another one set it themselves."""
+    for var in ("LC_ALL", "LC_MESSAGES"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """A fake $HOME, so tests never see the real one."""

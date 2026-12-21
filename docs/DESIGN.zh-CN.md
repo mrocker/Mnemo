@@ -2,7 +2,7 @@
 
 [English](DESIGN.md) | 简体中文
 
-> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成第 1 步。实施顺序见第 10 节。
+> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成前 2 步。实施顺序见第 10 节。
 > 本文译自英文版，两者不一致时以英文版为准。
 
 ## 0. 一句话
@@ -178,6 +178,7 @@ Mnemo 不调用任何 LLM。哪条记忆相关、该不该采信，都由调用�
     state.md            交接状态
     memory/             项目记忆（没装 Claude Code 时）
     lease.json          租约（P2）
+  locks/                每个记忆库一个锁文件，更新它的 MEMORY.md 时加锁
   backups/<时间戳>/      install 时备份的外部配置，附 manifest.json
   log/mnemo.log         写入和安装操作日志，一行一条
 ```
@@ -237,7 +238,7 @@ agent: codex
 |---|---|---|---|
 | `recall` | P1 | `query`，空格分开的关键词；`project`（必填）；`scope`，默认 `project` | 候选列表，最多 20 条，每条含 name、描述、类型、agent、修改时间、路径。打分：每个关键词不分大小写做子串匹配，命中名称（文件名或 frontmatter 的 `name`）记 3 分、描述记 2 分、正文记 1 分，各词分数相加，同分按修改时间倒序 |
 | `read` | P1 | `path`，必须在已知来源内；或 `name` 加 `project` | 全文 |
-| `remember` | P1 | `name`（文件名，不含 `.md`）、`description`、`type`、`body`；`project`；`scope`，默认 `project` | 写入路径；`scope=global` 时返回"已进收件箱" |
+| `remember` | P1 | `name`（文件名，不含 `.md`）、`description`、`type`（`user`、`feedback`、`project` 或 `reference`，和 Claude Code 一致）、`body`；`project`；`scope`，默认 `project` | 写入路径；`scope=global` 时返回"已进收件箱" |
 | `get_state` | P1 | `project` | state.md 全文，没有就返回"还没有交接记录" |
 | `update_state` | P1 | `project`；`doing`、`stopped_at`、`next`、`open_questions`，都必填，可以为空；整页重写 | 写入后的全文 |
 | `claim` / `release` | P2 | `project`、`intent`、`ttl`（默认 2h） | 租约信息 |
@@ -249,7 +250,7 @@ agent: codex
 |---|---|
 | `mnemo serve --agent <名字>` | 启动 MCP 服务（stdio） |
 | `mnemo session-start --agent <名字>` | 输出开场注入内容，供 hook 调用 |
-| `mnemo recall <query> --project <p>`、`mnemo state <p> [--set …]` | 和 MCP 工具对应，供调试，也给没接 MCP 的 Agent 用 |
+| `mnemo recall <query> [--scope …]`、`mnemo state [--agent …] [--doing … --stopped-at … --next … --open-questions …]` | 和 MCP 工具对应，供调试，也给没接 MCP 的 Agent 用。两者都接受 `--project`，默认当前目录。`state` 只要给了任一字段就整页重写，没给的字段写成空 |
 | `mnemo sync` | 刷新各 Agent 全局指令文件里的生成区。平时会自动刷新（见 4.1），这个命令用来手动触发 |
 | `mnemo install [--dry-run]` / `mnemo uninstall` | 为本机已装的 Agent 写入或撤销配置，见第 8 节 |
 

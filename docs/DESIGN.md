@@ -2,7 +2,7 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
-> 2026-12-20 · Status: **direction settled**; P1 in progress, step 1 of 6 done. Implementation order in §10.
+> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–2 of 6 done. Implementation order in §10.
 
 ## 0. In one sentence
 
@@ -178,6 +178,7 @@ Mnemo never calls an LLM. Which memories are relevant, and whether to trust them
     state.md            handoff state
     memory/             project memories, when Claude Code isn't installed
     lease.json          lease (P2)
+  locks/                one lock file per memory store, taken while updating its MEMORY.md
   backups/<timestamp>/  external config files backed up by install, with manifest.json
   log/mnemo.log         one line per write or install operation
 ```
@@ -237,7 +238,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 |---|---|---|---|
 | `recall` | P1 | `query`, space-separated keywords; `project` (required); `scope`, default `project` | Up to 20 candidates, each with name, description, type, agent, modified time and path. Scoring: each keyword is a case-insensitive substring match; a hit in the name (file name or frontmatter `name`) scores 3, in the description 2, in the body 1; keyword scores add up; ties go to the most recently modified |
 | `read` | P1 | `path`, which must be inside a known source; or `name` plus `project` | Full text |
-| `remember` | P1 | `name` (file name without `.md`), `description`, `type`, `body`; `project`; `scope`, default `project` | Path written; for `scope=global`, "added to inbox" |
+| `remember` | P1 | `name` (file name without `.md`), `description`, `type` (`user`, `feedback`, `project` or `reference`, as in Claude Code), `body`; `project`; `scope`, default `project` | Path written; for `scope=global`, "added to inbox" |
 | `get_state` | P1 | `project` | Full state.md, or "no handoff yet" |
 | `update_state` | P1 | `project`; `doing`, `stopped_at`, `next`, `open_questions`, all required, may be empty; rewrites the whole page | Full text as written |
 | `claim` / `release` | P2 | `project`, `intent`, `ttl` (default 2h) | Lease info |
@@ -249,7 +250,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 |---|---|
 | `mnemo serve --agent <name>` | Start the MCP server (stdio) |
 | `mnemo session-start --agent <name>` | Print the session-start injection, for hooks |
-| `mnemo recall <query> --project <p>`, `mnemo state <p> [--set …]` | Same as the MCP tools; for debugging and for agents without MCP |
+| `mnemo recall <query> [--scope …]`, `mnemo state [--agent …] [--doing … --stopped-at … --next … --open-questions …]` | Same as the MCP tools; for debugging and for agents without MCP. Both take `--project`, default the current directory. `state` with any field rewrites the whole page, and fields left out are written empty |
 | `mnemo sync` | Refresh the generated global sections in agents' instruction files. Normally automatic (§4.1); this runs it on demand |
 | `mnemo install [--dry-run]` / `mnemo uninstall` | Configure or unconfigure the agents found on this machine; see §8 |
 
