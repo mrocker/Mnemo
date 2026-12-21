@@ -2,7 +2,7 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
-> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–4 of 6 done. Implementation order in §10.
+> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–5 of 6 done (acceptance results: [ACCEPTANCE.md](ACCEPTANCE.md)). Implementation order in §10.
 
 ## 0. In one sentence
 
