@@ -2,7 +2,7 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
-> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–3 of 6 done. Implementation order in §10.
+> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–4 of 6 done. Implementation order in §10.
 
 ## 0. In one sentence
 
@@ -252,7 +252,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 | `mnemo session-start --agent <name>` | Print the session-start injection, for hooks |
 | `mnemo recall <query> [--scope …]`, `mnemo state [--agent …] [--doing … --stopped-at … --next … --open-questions …]` | Same as the MCP tools; for debugging and for agents without MCP. Both take `--project`, default the current directory. `state` with any field rewrites the whole page, and fields left out are written empty |
 | `mnemo sync` | Refresh the generated global sections in agents' instruction files. Normally automatic (§4.1); this runs it on demand |
-| `mnemo install [--dry-run]` / `mnemo uninstall` | Configure or unconfigure the agents found on this machine; see §8 |
+| `mnemo install [--dry-run]` / `mnemo uninstall [--dry-run]` | Configure or unconfigure the agents found on this machine; see §8 |
 
 ## 7. Session-start injection
 
@@ -276,17 +276,18 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 
 ## 8. Install and uninstall
 
-`mnemo install --dry-run` lists every change first; `mnemo install` then applies them. Only agents found on the machine are touched: their CLI is on `PATH` or their config directory exists. Agent CLIs are called by absolute path.
+`mnemo install --dry-run` lists every change first; `mnemo install` then applies them. Only agents found on the machine are touched: their CLI is on `PATH` (registering MCP needs it). Agent CLIs are called by absolute path, and the hooks and MCP registrations use the absolute path of the `mnemo` found on `PATH`.
 
 | Target | Change | How |
 |---|---|---|
 | Mnemo | Create `~/.mnemo/`; create `global.md` from the template if missing | Direct file writes. Mnemo itself is installed beforehand with `uv tool install` or `pipx` |
 | Claude Code | Add `@~/.mnemo/global.md` to `~/.claude/CLAUDE.md`; register MCP; merge a SessionStart hook into `~/.claude/settings.json` | `claude mcp add --scope user mnemo -- mnemo serve --agent claude` |
 | Codex | Add the generated section to `~/.codex/AGENTS.md`; register MCP; merge a SessionStart hook into `~/.codex/hooks.json` | `codex mcp add mnemo -- mnemo serve --agent codex`; the user then trusts the hook once with `/hooks` in Codex |
-| agy | Add the generated section to `~/.gemini/AGENTS.md`; register MCP; merge a SessionStart hook into `~/.gemini/config/hooks.json` | `agy mcp add mnemo mnemo serve --agent agy`. agy may parse `--agent` as its own flag: verify during implementation and add `--` if needed |
+| agy | Add the generated section to `~/.gemini/AGENTS.md`; register MCP; merge a SessionStart hook into `~/.gemini/config/hooks.json` | `agy mcp add mnemo -- mnemo serve --agent agy`. The `--` keeps agy from reading `--agent` as its own flag (checked) |
 
-- **Backup.** Every file is copied to `~/.mnemo/backups/<timestamp>/` before it changes. `manifest.json` records each file's path, the change made, and whether the file existed before.
-- **Uninstall.** Removes exactly what install added: the marker sections, the `@` line, hook entries whose command is `mnemo session-start`, and the MCP registrations (through each agent's `mcp remove`). Edits the user made after install survive. Backups are a safety net for manual restore and are never copied back blindly.
+- **Backup.** Every file is copied to `~/.mnemo/backups/<timestamp>-<command>/` before it changes, including the files the agents' own `mcp add` / `mcp remove` edit (`~/.claude.json`, `~/.codex/config.toml`, `~/.gemini/config/mcp_config.json`). `manifest.json` records each file's path, the change made, and whether the file existed before.
+- **Re-running.** Each MCP registration is `mcp remove` (a missing entry is fine) followed by `mcp add`, since Claude Code's `add` refuses an existing name. Running `install` again changes no file that is already set up and picks up a new `mnemo` path.
+- **Uninstall.** Removes exactly what install added: the marker sections, the `@` line, hook entries whose command is `mnemo session-start`, and the MCP registrations (through each agent's `mcp remove`). Edits the user made after install survive. A file that install created is left empty (`{}` for JSON) rather than deleted, since Mnemo can't tell it from a file the user had left empty. Backups are a safety net for manual restore and are never copied back blindly.
 - **Write scope.**
   - At runtime Mnemo writes only to `~/.mnemo/`, project memory stores (never those of `$HOME` or a root), and the generated sections in agents' global instruction files.
   - `install` and `uninstall` write only the files in the table above, only for agents that are present, and only after backing them up.

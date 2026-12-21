@@ -2,7 +2,7 @@
 
 [English](DESIGN.md) | 简体中文
 
-> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成前 3 步。实施顺序见第 10 节。
+> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成前 4 步。实施顺序见第 10 节。
 > 本文译自英文版，两者不一致时以英文版为准。
 
 ## 0. 一句话
@@ -252,7 +252,7 @@ agent: codex
 | `mnemo session-start --agent <名字>` | 输出开场注入内容，供 hook 调用 |
 | `mnemo recall <query> [--scope …]`、`mnemo state [--agent …] [--doing … --stopped-at … --next … --open-questions …]` | 和 MCP 工具对应，供调试，也给没接 MCP 的 Agent 用。两者都接受 `--project`，默认当前目录。`state` 只要给了任一字段就整页重写，没给的字段写成空 |
 | `mnemo sync` | 刷新各 Agent 全局指令文件里的生成区。平时会自动刷新（见 4.1），这个命令用来手动触发 |
-| `mnemo install [--dry-run]` / `mnemo uninstall` | 为本机已装的 Agent 写入或撤销配置，见第 8 节 |
+| `mnemo install [--dry-run]` / `mnemo uninstall [--dry-run]` | 为本机已装的 Agent 写入或撤销配置，见第 8 节 |
 
 ## 7. 开场注入（session-start）
 
@@ -276,17 +276,18 @@ agent: codex
 
 ## 8. 安装与撤销
 
-先用 `mnemo install --dry-run` 列出全部改动，确认后再执行 `mnemo install`。只处理本机上找得到的 Agent：它的命令行在 `PATH` 上，或者它的配置目录存在。各家 CLI 都按绝对路径调用。
+先用 `mnemo install --dry-run` 列出全部改动，确认后再执行 `mnemo install`。只处理本机上找得到的 Agent：它的命令行在 `PATH` 上（注册 MCP 离不开它）。各家 CLI 都按绝对路径调用；hook 和 MCP 注册里写的，是 `PATH` 上找到的 `mnemo` 的绝对路径。
 
 | 对象 | 改动 | 方式 |
 |---|---|---|
 | Mnemo | 建 `~/.mnemo/`；`global.md` 不存在时从模板创建 | 直接写文件。Mnemo 本身事先用 `uv tool install` 或 `pipx` 装好 |
 | Claude Code | `~/.claude/CLAUDE.md` 加一行 `@~/.mnemo/global.md`；注册 MCP；在 `~/.claude/settings.json` 里合并一条 SessionStart hook | `claude mcp add --scope user mnemo -- mnemo serve --agent claude` |
 | Codex | 在 `~/.codex/AGENTS.md` 里加生成区；注册 MCP；在 `~/.codex/hooks.json` 里合并一条 SessionStart hook | `codex mcp add mnemo -- mnemo serve --agent codex`；装完要在 Codex 里用 `/hooks` 信任一次 |
-| agy | 在 `~/.gemini/AGENTS.md` 里加生成区；注册 MCP；在 `~/.gemini/config/hooks.json` 里合并一条 SessionStart hook | `agy mcp add mnemo mnemo serve --agent agy`。`--agent` 可能被 agy 当成自己的参数，实现时核对，需要的话加 `--` |
+| agy | 在 `~/.gemini/AGENTS.md` 里加生成区；注册 MCP；在 `~/.gemini/config/hooks.json` 里合并一条 SessionStart hook | `agy mcp add mnemo -- mnemo serve --agent agy`。加 `--` 是为了不让 agy 把 `--agent` 当成自己的参数（已核对） |
 
-- **备份。** 每个要改的文件先备份到 `~/.mnemo/backups/<时间戳>/`。`manifest.json` 记录每个文件的路径、做了什么改动、原来是否存在。
-- **撤销。** `uninstall` 只删掉 install 加上的东西：标记包起来的生成区、那行 `@` 引用、命令为 `mnemo session-start` 的 hook 条目，以及 MCP 注册（用各家的 `mcp remove`）。用户在安装之后做的修改会保留。备份只用于手动恢复，不会被直接拷回去。
+- **备份。** 每个要改的文件先备份到 `~/.mnemo/backups/<时间戳>-<命令>/`，各家 `mcp add` / `mcp remove` 会改的文件（`~/.claude.json`、`~/.codex/config.toml`、`~/.gemini/config/mcp_config.json`）也一样。`manifest.json` 记录每个文件的路径、做了什么改动、原来是否存在。
+- **重复执行。** 每次注册 MCP 都是先 `mcp remove`（没有这一项也没关系）再 `mcp add`，因为 Claude Code 的 `add` 遇到同名会拒绝。再跑一次 `install`，已经配好的文件不会改动，`mnemo` 换了路径也能跟上。
+- **撤销。** `uninstall` 只删掉 install 加上的东西：标记包起来的生成区、那行 `@` 引用、命令为 `mnemo session-start` 的 hook 条目，以及 MCP 注册（用各家的 `mcp remove`）。用户在安装之后做的修改会保留。install 新建的文件撤销后留空（JSON 文件留 `{}`），不删除，因为 Mnemo 分不清它和用户自己留空的文件。备份只用于手动恢复，不会被直接拷回去。
 - **写入范围。**
   - 运行时只写三处：`~/.mnemo/`；各项目的记忆库（`$HOME` 和 root 的除外）；各 Agent 全局指令文件里的生成区。
   - `install` / `uninstall` 只写上表列出的文件，只针对本机已装的 Agent，并且先备份。

@@ -8,7 +8,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import config, state, store
+from . import config, state, store, sync
 from .project import all_dirs, resolve, scope_dirs, store_dirs, write_dir
 from .search import GLOBAL_TYPES, format_hits, recall
 from .text import language, t
@@ -35,6 +35,7 @@ def build(agent: str) -> MCPServer:
         return str(store.write_entry(store_dir, name, description, type, body, agent))
 
     def get_state(project: str) -> str:
+        sync.sync_quietly()
         cfg = config.load()
         return state.get(resolve(project, cfg), cfg)
 

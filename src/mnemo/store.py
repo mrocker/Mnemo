@@ -115,7 +115,11 @@ def inbox_count() -> int:
 
 
 def atomic_write(path: Path, text: str) -> None:
-    """Write a temp file beside `path`, keep the old file's mode, then replace in one step."""
+    """Write a temp file beside `path`, keep the old file's mode, then replace in one step.
+
+    A symlink (dotfiles often are) is written through, not replaced by a regular file.
+    """
+    path = path.resolve()
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8")

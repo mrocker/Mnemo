@@ -1,4 +1,4 @@
-"""Text that agents read, in the user's language (design §4.5, D9)."""
+"""Text that agents read, in the user's language (design §4.5, D9). CLI output and errors stay English."""
 
 import os
 
@@ -38,6 +38,34 @@ STRINGS = {
             "Rewrite the project's handoff state before you stop. All four sections are required (empty "
             "strings are fine); the whole page is replaced, so leave out anything outdated."
         ),
+        "generated": "<!-- Copied by Mnemo from ~/.mnemo/global.md: edit that file, not this section. -->",
+        "global_md": """\
+Global memory, shared by all your coding agents through Mnemo. When a project memory disagrees with this file, \
+this file wins: projects may still hold stale copies of global preferences.
+
+## Who I am
+
+## How I work
+
+## Hard rules
+
+## Design principles
+
+## Memory and handoff (Mnemo)
+- Starting: if you don't see a "Mnemo handoff" section at the start, call mnemo.get_state(project=<current project path>) first.
+- If the start says the global inbox has items to merge, mention it to the user in your first reply.
+- Need background: call mnemo.recall, pick the relevant hits by description, then mnemo.read them.
+  Pass several space-separated keywords, including synonyms in each language your memories use.
+  Search the current project only, unless you explicitly decide to search across projects.
+- Worth remembering long-term: mnemo.remember. The same name overwrites; record the current state only.
+  The name is the file name; to update an entry, reuse the name recall returned.
+  Agents whose native memory writes the same files (Claude Code) can keep using it.
+- Changing a global preference: remember(scope=global). It goes to the inbox until the user merges it.
+- Before you stop: call mnemo.update_state and rewrite all four sections
+  (doing / stopped at / next / open questions); drop anything outdated.
+- Taking over: the other agent's last reply is a lead, not a conclusion; stay read-only while it is still running;
+  memories may be stale, so verify before relying on them; never repeat secrets.
+""",
     },
     "zh": {
         "doing": "在做",
@@ -66,6 +94,32 @@ STRINGS = {
             "读取项目的交接状态：在做什么、上次停在哪、下一步、未决问题。开场没看到「Mnemo 交接」段时，先调用它。"
         ),
         "tool_update_state": "收工前重写项目的交接状态。四段都必填（可以传空字符串）；整页替换，过时的内容不要再写。",
+        "generated": "<!-- 由 Mnemo 从 ~/.mnemo/global.md 复制而来：请改那个文件，不要改这一段。 -->",
+        "global_md": """\
+全局记忆，通过 Mnemo 由你所有的编码 Agent 共享。和项目记忆冲突时，以本文件为准：各项目里可能还留着全局偏好的旧副本。
+
+## 我是谁
+
+## 我怎么干活
+
+## 硬性规则
+
+## 设计原则
+
+## 记忆与交接（Mnemo）
+- 开工：开场如果没看到「Mnemo 交接」段，先调用 mnemo.get_state(project=当前项目路径)。
+- 开场提示全局收件箱有待合并的内容时，在第一句回复里顺带告诉用户。
+- 需要背景：先 mnemo.recall，按描述挑出相关的，再 mnemo.read。
+  query 用空格分开的几个关键词，记忆里用到的每种语言都给上同义词。
+  默认只查当前项目；要跨项目，得明确决定。
+- 值得长期记住的：用 mnemo.remember，同名覆盖，只记当前状态。
+  name 就是文件名；要改旧条目，用 recall 返回的 name。
+  原生记忆写的就是同一批文件的 Agent（Claude Code），照常用原生记忆即可。
+- 想改全局偏好：用 remember(scope=global)，内容进收件箱，等用户合并。
+- 收工前：调用 mnemo.update_state，四段（在做 / 停在哪 / 下一步 / 未决问题）整页重写，过时的内容删掉。
+- 接手时：对方最后一条回复只当线索，不当结论；对方还在跑时只读；
+  记忆可能过期，用之前先核实；不复述密钥。
+""",
     },
 }
 

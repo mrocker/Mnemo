@@ -127,3 +127,12 @@ def test_cli_state(capsys, mkdir):
     assert cli.main(["state", "--project", str(shop)]) == 0
     out = capsys.readouterr().out
     assert "agent: codex" in out and "## Doing\nauth\n" in out
+
+
+def test_atomic_write_goes_through_a_symlink(tmp_path):
+    target, link = tmp_path / "dotfiles/AGENTS.md", tmp_path / "AGENTS.md"
+    target.parent.mkdir()
+    target.write_text("old")
+    link.symlink_to(target)
+    atomic_write(link, "new")
+    assert link.is_symlink() and target.read_text() == "new"
