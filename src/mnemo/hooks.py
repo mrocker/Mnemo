@@ -26,12 +26,21 @@ def session_start(agent: str, hook_input: str, cfg: Config) -> str:
     parts = [t("title", lang).format(name=project.name, path=project), state.get(project, cfg).strip()]
     if n := inbox_count():
         parts.append(t("inbox", lang).format(n=n))
+    hint = t("hint", lang).format(path=project)
     index = next((d / INDEX for d in store_dirs(project) if (d / INDEX).is_file()), None)
     if index and not adapter.loads_index:
-        head = "\n".join(index.read_text(encoding="utf-8").splitlines()[:INDEX_LINES])
-        parts.append(f"{t('index', lang)}\n{head}")
-    parts.append(t("hint", lang).format(path=project))
-    text = _truncate("\n\n".join(parts), MAX_BYTES)
+        # Whole index lines, only as many as fit, so the hint after them is never cut off.
+        room = MAX_BYTES - len("\n\n".join([*parts, t("index", lang), hint]).encode())
+        head = []
+        for line in index.read_text(encoding="utf-8").splitlines()[:INDEX_LINES]:
+            room -= len(line.encode()) + 1
+            if room < 0:
+                break
+            head.append(line)
+        if head:
+            parts.append("\n".join([t("index", lang), *head]))
+    parts.append(hint)
+    text = _truncate("\n\n".join(parts), MAX_BYTES)  # still needed when the state alone is too long
     if adapter.output == "inject_steps":
         return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}, ensure_ascii=False)
     return text

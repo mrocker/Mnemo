@@ -1,0 +1,44 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --python ${{ matrix.python }} --group dev pytest -q
+
+  # Acceptance V5: a clean machine, no config file, no agents on PATH.
+  fresh-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build --wheel && uv tool install dist/*.whl
+      - name: install touches only ~/.mnemo when no agent is on PATH
+        run: |
+          export PATH="$HOME/.local/bin:/usr/bin:/bin"
+          mnemo install
+          test -f ~/.mnemo/global.md
+          test ! -e ~/.claude/CLAUDE.md && test ! -e ~/.codex/AGENTS.md && test ! -e ~/.gemini/AGENTS.md
+          mnemo install --dry-run | grep "Nothing to change"
+      - name: session-start injects in a project and prints nothing outside one
+        run: |
+          export PATH="$HOME/.local/bin:/usr/bin:/bin"
+          mkdir -p ~/code/shop && cd ~/code/shop && git init -q
+          echo '{}' | mnemo session-start --agent codex | grep "Mnemo handoff · shop"
+          mnemo state --doing "ci check" > /dev/null && echo '{}' | mnemo session-start --agent agy | grep '"injectSteps"'
+          cd ~ && test -z "$(echo '{}' | mnemo session-start --agent claude)"

@@ -61,3 +61,13 @@ def test_cli_session_start_skips_the_mcp_sdk_and_never_fails(mkdir, config_toml)
     cmd = [sys.executable, "-m", "mnemo.cli", "session-start", "--agent", "claude"]
     run = subprocess.run(cmd, cwd=shop, input="", capture_output=True, text=True)
     assert (run.returncode, run.stdout) == (0, "") and "mnemo session-start:" in run.stderr
+
+
+def test_a_long_index_is_cut_at_a_line_and_the_hint_survives(mkdir, memories):
+    shop = mkdir("code/shop")
+    lines = [f"- [entry_{i}](entry_{i}.md) — {'a long description ' * 8}" for i in range(30)]
+    (memories(shop) / "MEMORY.md").write_text("\n".join(lines) + "\n")
+    out = start("codex", shop)
+    assert len(out.encode()) <= MAX_BYTES and out.endswith('before you stop: mnemo.update_state.')
+    shown = [line for line in out.splitlines() if line.startswith("- [entry_")]
+    assert 10 < len(shown) < 30 and all(line in lines for line in shown)
