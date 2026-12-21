@@ -1,0 +1,20 @@
+[project]
+name = "mnemo"  # PyPI name still to be decided: "mnemo" is taken there (design §10, step 6)
+version = "0.0.1"
+description = "Shared memory and handoff for coding agents: one local MCP server for Claude Code, Codex, Antigravity CLI and other MCP agents"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+mnemo = "mnemo.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

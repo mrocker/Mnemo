@@ -2,7 +2,7 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
-> 2026-12-20 · Status: **direction settled**, P1 not started. Implementation order in §10.
+> 2026-12-20 · Status: **direction settled**; P1 in progress, step 1 of 6 done. Implementation order in §10.
 
 ## 0. In one sentence
 
@@ -297,6 +297,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 mnemo/
   pyproject.toml          only dependency: the official mcp SDK
   src/mnemo/
+    config.py             optional settings (config.toml), home paths      ~40 lines
     project.py            project resolution, slug                         ~70 lines
     store.py              frontmatter parsing, atomic write, index lines   ~150 lines
     search.py             full scan and scoring                            ~80 lines
@@ -312,7 +313,7 @@ mnemo/
     fixtures/             fake data only, never real memories
 ```
 
-The P1 estimate is about 1,070 lines. It is a reference, not a cap: if the real number is much higher, check against KISS for things the design doesn't call for.
+The P1 estimate is about 1,110 lines. It is a reference, not a cap: if the real number is much higher, check against KISS for things the design doesn't call for.
 
 All paths derive from `~`; there are no path settings. Tests point `HOME` at a temp directory holding the fixtures, so they never touch real data.
 

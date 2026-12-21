@@ -10,4 +10,4 @@
 
 Mnemo 不调用任何 LLM，也不需要配置文件。
 
-**状态**：设计 v0.4；实现（P1）尚未开工。设计见 [docs/DESIGN.zh-CN.md](docs/DESIGN.zh-CN.md)。
+**状态**：设计 v0.4；实现（P1）进行中，还不能使用。设计见 [docs/DESIGN.zh-CN.md](docs/DESIGN.zh-CN.md)。

@@ -10,4 +10,4 @@ Shared memory and handoff for coding agents. One local MCP server lets Claude Co
 
 Mnemo never calls an LLM and needs no config file.
 
-**Status**: design v0.4; implementation (P1) has not started. See [docs/DESIGN.md](docs/DESIGN.md).
+**Status**: design v0.4; implementation (P1) in progress, not usable yet. See [docs/DESIGN.md](docs/DESIGN.md).

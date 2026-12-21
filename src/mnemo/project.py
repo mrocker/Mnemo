@@ -1,0 +1,89 @@
+"""Project resolution (design §4.2) and where each project's memories live (D1)."""
+
+import difflib
+import re
+from pathlib import Path
+
+from .config import Config, claude_dir, home, mnemo_dir
+
+
+class ProjectError(ValueError):
+    """The project can't be resolved; the message says why."""
+
+
+def slug(path: Path) -> str:
+    """Claude Code's rule: every non-alphanumeric character of the absolute path becomes '-'."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
+
+
+def store_dirs(project: Path) -> list[Path]:
+    """The project's existing memory stores: Claude's, Mnemo's, or both."""
+    s = slug(project)
+    candidates = (claude_dir() / "projects" / s / "memory", mnemo_dir() / "projects" / s / "memory")
+    return [d for d in candidates if d.is_dir()]
+
+
+def resolve(project: str, cfg: Config) -> Path:
+    """Turn a path or a bare name into the project directory."""
+    path = _lookup(project, cfg) if _is_name(project) else Path(project).expanduser().resolve()
+    if not path.is_dir():
+        raise ProjectError(f"not a directory: {path}")
+    if _never_project(path, cfg):
+        raise ProjectError(f"{path} is $HOME, a root, or above them, so it is not a project")
+    ceiling = _ceiling(path, cfg)
+    for d in (path, *path.parents):  # the ceiling is the path or one of its parents
+        if store_dirs(d) or d == ceiling:
+            return d
+    return ceiling
+
+
+def scope_dirs(scope: str, project: Path, cfg: Config) -> list[Path]:
+    """The memory directories a search in this scope reads."""
+    if scope == "project":
+        return store_dirs(project)
+    if scope == "global":
+        return [d for d in cfg.global_sources if d.is_dir()]
+    if scope == "all":
+        banned = {slug(p) for h in (home(), *cfg.roots) for p in (h, *h.parents)}
+        stores = [
+            d
+            for base in (claude_dir(), mnemo_dir())
+            for d in sorted((base / "projects").glob("*/memory"))
+            if d.is_dir() and d.parent.name not in banned
+        ]
+        return stores + [d for d in cfg.extra_sources if d.is_dir()]
+    raise ValueError(f"unknown scope: {scope}")
+
+
+def _is_name(project: str) -> bool:
+    return "/" not in project and not project.startswith(("~", "."))
+
+
+def _lookup(name: str, cfg: Config) -> Path:
+    if not cfg.roots:
+        raise ProjectError(f"'{name}' is a bare name, but no roots are configured; pass a path instead")
+    children: dict[str, Path] = {}
+    for root in cfg.roots:
+        if root.is_dir():
+            for child in root.iterdir():
+                if child.is_dir():
+                    children.setdefault(child.name.lower(), child)
+    if name.lower() in children:
+        return children[name.lower()]
+    close = difflib.get_close_matches(name.lower(), list(children), n=3)
+    hint = f"; did you mean: {', '.join(children[c].name for c in close)}" if close else ""
+    raise ProjectError(f"no project named '{name}' under the configured roots{hint}")
+
+
+def _never_project(path: Path, cfg: Config) -> bool:
+    """$HOME, each root, and their ancestors are never projects."""
+    return any(p.is_relative_to(path) for p in (home(), *cfg.roots))
+
+
+def _ceiling(path: Path, cfg: Config) -> Path:
+    """The nearest of the git root and the root's direct child; with neither, the path itself."""
+    candidates = [r / path.relative_to(r).parts[0] for r in cfg.roots if path.is_relative_to(r)]
+    git = next((d for d in (path, *path.parents) if (d / ".git").exists()), None)
+    if git and not _never_project(git, cfg):
+        candidates.append(git)
+    return max(candidates, key=lambda p: len(p.parts), default=path)
