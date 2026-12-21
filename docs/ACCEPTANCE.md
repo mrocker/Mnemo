@@ -7,7 +7,7 @@ Run on 2026-12-21 against the criteria in §1 of [DESIGN.md](DESIGN.md), on a ma
 | V1 Consistent | **Pass** for Claude Code and agy; Codex passes through its fallback until its hook is trusted | Asked in the same project to quote, without tools, the start of their global memory and the injected handoff: all three quoted the same global memory; Claude Code and agy quoted the same "Stopped at". Codex had no handoff injected, because Codex skips a hook until the user trusts it in `/hooks`; its instructions make it call `get_state` first, which it did in V2 |
 | V2 Handoff | **Pass**, both projects | See below |
 | V3 No drift | **Pass** | One line added to `global.md`; the next session of each agent answered from it |
-| V4 Light | **Pass** | Warm search 59 ms over 1,000 memory files in 48 stores, 116 ms over 2,000; injections at most 4,096 bytes |
+| V4 Light | **Pass** | Warm search 78 ms over 1,432 memory files in 49 sources; injections at most 4,096 bytes |
 | V5 Portable | **Pass** | Fresh users with no agents, Codex only, and Claude Code plus agy; CI clean installs on Ubuntu and macOS |
 
 ## V2 Handoff
@@ -25,7 +25,7 @@ The copies are refreshed whenever any `mnemo` process starts (`serve`, `session-
 
 ## V4 Light
 
-- Search over every store on the machine, in process: median 59 ms warm across 1,000 files, 116 ms with every store counted twice (2,000 files). End to end, `mnemo recall --scope all` takes 0.10 s including process start.
+- Search over every source on the machine, in process, median of warm runs: 59 ms across 1,000 files in 48 Claude Code stores; 78 ms across 1,432 files after a `config.toml` added another agent's 433 memories as an extra source (the scale the criterion names); 116 ms with every Claude Code store counted twice (2,000 files). End to end, `mnemo recall --scope all` takes 0.10 s including process start.
 - `session-start` takes 0.04–0.05 s after the first run.
 - Injection size across 90 project folders: at most 4,096 bytes.
 
