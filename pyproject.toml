@@ -4,7 +4,9 @@ version = "0.0.1"
 description = "Shared memory and handoff for coding agents: one local MCP server for Claude Code, Codex, Antigravity CLI and other MCP agents"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "mcp>=2.4.0",
+]
 
 [project.scripts]
 mnemo = "mnemo.cli:main"

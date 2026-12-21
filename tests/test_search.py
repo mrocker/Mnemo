@@ -1,7 +1,7 @@
 import os
 
 from mnemo import cli
-from mnemo.search import GLOBAL_TYPES, recall, summary
+from mnemo.search import GLOBAL_TYPES, format_hits, recall
 from mnemo.store import load, parse_frontmatter
 
 
@@ -57,11 +57,12 @@ def test_limit(tmp_path):
     assert len(recall("words", [tmp_path])) == 20
 
 
-def test_summary(mkdir, memories):
+def test_format_hits(mkdir, memories):
     store = memories(mkdir("code/shop"), "data_fix_location")
-    s = summary(load(store / "data_fix_location.md"))
-    assert (s["name"], s["type"], s["agent"]) == ("data_fix_location", "feedback", "codex")
-    assert s["modified"].startswith("20")
+    out = format_hits(recall("migrations", [store]), "en")
+    assert out.startswith("  3  data_fix_location  [feedback]  data_fix scripts go in")
+    assert "\n     codex · " in out and out.endswith("data_fix_location.md")
+    assert format_hits([], "zh") == "没有匹配的记忆。"
 
 
 def test_cli_recall(capsys, home, mkdir, memories):

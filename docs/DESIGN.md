@@ -2,7 +2,7 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
-> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–2 of 6 done. Implementation order in §10.
+> 2026-12-20 · Status: **direction settled**; P1 in progress, steps 1–3 of 6 done. Implementation order in §10.
 
 ## 0. In one sentence
 
@@ -46,7 +46,7 @@ Any agent entering any project knows three things from its first reply, without 
 | D4 | Search | **Pure-Python full scan at query time** (benchmarks in Appendix A). Returns candidates; the calling model decides what to read | ripgrep: an extra dependency for no real gain. An index or vector store: unneeded at this scale; revisit at 10× the volume or if recall is visibly poor |
 | D5 | Concurrency | **Advisory leases** that warn but never block (P2). Every write is an atomic replace. Updating the MEMORY.md index takes a file lock and re-checks mtime before replacing. state.md is rewritten whole and needs no lock | Hard locks: deadlocks, expiry, and stale locks after a crash |
 | D6 | Read at start, write at end, project detection | **Start**: a hook where the agent has one; otherwise the instruction in the global layer. **End**: the instruction, for every agent. **Project**: every tool takes an explicit `project` | A Stop hook that forces write-back: an extra round on every stop |
-| D7 | Stack | **Python ≥ 3.11 and the official MCP SDK**, over stdio. Published on PyPI and installed with `uv tool install` or `pipx`; the command is `mnemo` | TypeScript or Rust: no clear benefit |
+| D7 | Stack | **Python ≥ 3.11 and the official MCP SDK** (v2, `MCPServer`), over stdio. Published on PyPI and installed with `uv tool install` or `pipx`; the command is `mnemo` | TypeScript or Rust: no clear benefit |
 | D8 | Agent support | **An adapter table**: one data entry per agent (global instruction file, how it includes the global layer, MCP registration, hook config and output format, native memory location). Adding an agent means adding an entry | A plugin system: more machinery than a data table needs |
 | D9 | Runtime language | **Follow the OS locale** for text that agents read (§4.5). P1 ships English and Chinese; anything else falls back to English | English only: agents of non-English users get mixed-language context. A full i18n framework: overkill for a few dozen strings |
 | D10 | Platforms | **macOS and Linux** in P1 | Windows: file locking and paths differ; later |
@@ -271,7 +271,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 |---|---|
 | Claude Code | Plain text on stdout |
 | Codex | Plain text on stdout |
-| agy | JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"<content>"}}]}`, following the official example; verify during implementation |
+| agy | JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"<content>"}}]}`, the only documented form (checked against the official docs on 2026-12-21) |
 | Others | No hook; the global-layer instruction makes them call `get_state` first |
 
 ## 8. Install and uninstall

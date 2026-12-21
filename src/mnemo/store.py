@@ -105,6 +105,15 @@ def propose_global(name: str, description: str, type: str, body: str, agent: str
     return path
 
 
+def inbox_count() -> int:
+    """Proposals waiting in the global inbox, counted by the header line propose_global writes."""
+    path = mnemo_dir() / INBOX
+    if not path.is_file():
+        return 0
+    header = re.compile(rf"^## [a-z0-9_-]+ \(({'|'.join(TYPES)})\) · ", re.M)
+    return len(header.findall(path.read_text(encoding="utf-8")))
+
+
 def atomic_write(path: Path, text: str) -> None:
     """Write a temp file beside `path`, keep the old file's mode, then replace in one step."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")

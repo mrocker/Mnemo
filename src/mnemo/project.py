@@ -50,15 +50,20 @@ def scope_dirs(scope: str, project: Path, cfg: Config) -> list[Path]:
     if scope == "global":
         return [d for d in cfg.global_sources if d.is_dir()]
     if scope == "all":
-        banned = {slug(p) for h in (home(), *cfg.roots) for p in (h, *h.parents)}
-        stores = [
-            d
-            for base in (claude_dir(), mnemo_dir())
-            for d in sorted((base / "projects").glob("*/memory"))
-            if d.is_dir() and d.parent.name not in banned
-        ]
-        return stores + [d for d in cfg.extra_sources if d.is_dir()]
-    raise ValueError(f"unknown scope: {scope}")
+        return all_dirs(cfg)
+    raise ValueError(f"unknown scope: {scope} (use project, global or all)")
+
+
+def all_dirs(cfg: Config) -> list[Path]:
+    """Every project memory store, except those of non-projects ($HOME, roots), plus extra_sources."""
+    banned = {slug(p) for h in (home(), *cfg.roots) for p in (h, *h.parents)}
+    stores = [
+        d
+        for base in (claude_dir(), mnemo_dir())
+        for d in sorted((base / "projects").glob("*/memory"))
+        if d.is_dir() and d.parent.name not in banned
+    ]
+    return stores + [d for d in cfg.extra_sources if d.is_dir()]
 
 
 def _is_name(project: str) -> bool:

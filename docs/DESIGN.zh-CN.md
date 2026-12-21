@@ -2,7 +2,7 @@
 
 [English](DESIGN.md) | 简体中文
 
-> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成前 2 步。实施顺序见第 10 节。
+> 2026-12-20 · 状态：**方向已定**；P1 进行中，6 步已完成前 3 步。实施顺序见第 10 节。
 > 本文译自英文版，两者不一致时以英文版为准。
 
 ## 0. 一句话
@@ -47,7 +47,7 @@ Mnemo 让编码 Agent 在你所有的项目上共用一套记忆和交接状态�
 | D4 | 检索方式 | **查询时用纯 Python 全文扫描**（实测数据见附录 A）。返回候选，读哪条由调用方的模型判断 | ripgrep：多一个依赖，没有实际收益。索引或向量库：当前体量用不上，等总量涨到 10 倍或者召回明显不准时再考虑 |
 | D5 | 并发控制 | **轻量租约**，只提示，不拦截（P2）。写文件一律原子替换。改 MEMORY.md 索引时加文件锁，替换前再比一次 mtime。state.md 整页重写，不用加锁 | 强制锁：要处理死锁和过期，Agent 崩溃后锁会残留 |
 | D6 | 开场读、收工写、项目识别 | **开场读**：有 hook 的用 hook，否则靠全局层里的指令。**收工写**：各家都靠指令。**项目识别**：所有工具都显式传 `project` | 用 Stop hook 强制写回：每次停下都要多跑一轮 |
-| D7 | 技术栈 | **Python ≥ 3.11 + 官方 MCP SDK**，走 stdio。发布到 PyPI，用 `uv tool install` 或 `pipx` 安装，命令叫 `mnemo` | TypeScript 或 Rust：看不到明显收益 |
+| D7 | 技术栈 | **Python ≥ 3.11 + 官方 MCP SDK**（v2，`MCPServer`），走 stdio。发布到 PyPI，用 `uv tool install` 或 `pipx` 安装，命令叫 `mnemo` | TypeScript 或 Rust：看不到明显收益 |
 | D8 | Agent 支持方式 | **一张适配器表**，每个 Agent 一条数据：全局指令文件、怎么引用全局层、MCP 注册方式、hook 配置和输出格式、原生记忆位置。新增一个 Agent 就是加一条数据 | 插件机制：一张数据表就够了，用不着这套机制 |
 | D9 | 运行时语言 | **跟随系统 locale**，范围是 Agent 会读到的文本（见 4.5）。P1 内置英文和中文，其他语言一律回落到英文 | 只用英文：非英文用户的 Agent 会拿到中英混杂的上下文。完整的 i18n 框架：几十条字符串用不上 |
 | D10 | 平台 | P1 支持 **macOS 和 Linux** | Windows：文件锁和路径都不一样，以后再做 |
@@ -271,7 +271,7 @@ agent: codex
 |---|---|
 | Claude Code | stdout 纯文本 |
 | Codex | stdout 纯文本 |
-| agy | JSON：`{"injectSteps":[{"systemMessage":{"systemMessage":"<内容>"}}]}`，按官方文档示例写，实现时再核对 |
+| agy | JSON：`{"injectSteps":[{"systemMessage":{"systemMessage":"<内容>"}}]}`，这是官方文档里唯一的写法（2026-12-21 核对过） |
 | 其他 | 没有 hook，靠全局层里的指令先调用 `get_state` |
 
 ## 8. 安装与撤销

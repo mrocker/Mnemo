@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mnemo": {
+      "command": "uv",
+      "args": ["run", "--quiet", "mnemo", "serve", "--agent", "claude"]
+    }
+  }
+}

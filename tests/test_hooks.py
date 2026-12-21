@@ -1,0 +1,63 @@
+import json
+import subprocess
+import sys
+
+from mnemo import config, state
+from mnemo.hooks import MAX_BYTES, session_start
+from mnemo.store import propose_global
+
+
+def start(agent: str, cwd) -> str:
+    return session_start(agent, json.dumps({"cwd": str(cwd)}), config.load())
+
+
+def test_outside_a_project_prints_nothing(home):
+    assert start("claude", home) == ""
+
+
+def test_claude_gets_the_state_but_not_the_index(mkdir, memories):
+    shop = mkdir("code/shop", "code/shop/.git")
+    store = memories(shop, "deploy_steps")
+    (store / "MEMORY.md").write_text("- [deploy_steps](deploy_steps.md) — release steps\n")
+    out = start("claude", shop)
+    assert out.startswith(f"## Mnemo handoff · shop ({shop})")
+    assert "No handoff yet." in out and "mnemo.update_state" in out and "release steps" not in out
+    assert "release steps" in start("codex", shop)  # Codex doesn't load MEMORY.md on its own
+
+
+def test_agy_gets_inject_steps_json(mkdir):
+    data = json.loads(start("agy", mkdir("code/shop")))
+    assert data["injectSteps"][0]["systemMessage"]["systemMessage"].startswith("## Mnemo handoff · shop")
+
+
+def test_state_and_inbox_are_included(mkdir):
+    shop = mkdir("code/shop")
+    state.update(shop, "codex", config.load(), doing="auth refactor", stopped_at="", next="", open_questions="")
+    propose_global("small_prs", "Prefer small PRs", "feedback", "## not a header of its own", "codex")
+    out = start("claude", shop)
+    assert "agent: codex" in out and "auth refactor" in out and "Global inbox: 1 item" in out
+
+
+def test_injection_is_capped_at_4kb_without_splitting_characters(mkdir, monkeypatch):
+    shop = mkdir("code/shop")
+    monkeypatch.setenv("LANG", "zh_CN.UTF-8")
+    state.update(shop, "codex", config.load(), doing="长" * 3000, stopped_at="", next="", open_questions="")
+    out = start("claude", shop)
+    assert len(out.encode()) <= MAX_BYTES and out.startswith("## Mnemo 交接 · shop") and out.endswith("长")
+
+
+def test_falls_back_to_the_working_directory(mkdir, monkeypatch):
+    monkeypatch.chdir(mkdir("code/shop"))
+    assert session_start("claude", "not json", config.load()).startswith("## Mnemo handoff · shop")
+
+
+def test_cli_session_start_skips_the_mcp_sdk_and_never_fails(mkdir, config_toml):
+    shop = mkdir("code/shop")
+    code = "import sys; from mnemo import cli; cli.main(['session-start', '--agent', 'claude']); print('mcp' in sys.modules)"
+    run = subprocess.run([sys.executable, "-c", code], cwd=shop, input="{}", capture_output=True, text=True)
+    assert run.returncode == 0 and "## Mnemo handoff · shop" in run.stdout and run.stdout.endswith("False\n")
+
+    config_toml("this is not toml")
+    cmd = [sys.executable, "-m", "mnemo.cli", "session-start", "--agent", "claude"]
+    run = subprocess.run(cmd, cwd=shop, input="", capture_output=True, text=True)
+    assert (run.returncode, run.stdout) == (0, "") and "mnemo session-start:" in run.stderr

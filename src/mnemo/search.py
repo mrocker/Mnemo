@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .store import Entry, entries
+from .text import t
 
 LIMIT = 20
 GLOBAL_TYPES = frozenset({"user", "feedback"})
@@ -30,13 +31,12 @@ def recall(query: str, dirs: Iterable[Path], types: frozenset[str] | None = None
     return hits[:limit]
 
 
-def summary(entry: Entry) -> dict[str, str]:
-    """What a search result shows about an entry."""
-    return {
-        "name": entry.name,
-        "description": entry.description,
-        "type": entry.type,
-        "agent": entry.agent,
-        "modified": datetime.fromtimestamp(entry.mtime).astimezone().isoformat(timespec="seconds"),
-        "path": str(entry.path),
-    }
+def format_hits(hits: list[tuple[int, Entry]], lang: str) -> str:
+    """Two lines per hit: score, name, type, description; then agent, modified time, path."""
+    if not hits:
+        return t("no_matches", lang)
+    lines = []
+    for score, e in hits:
+        modified = datetime.fromtimestamp(e.mtime).astimezone().isoformat(timespec="minutes")
+        lines.append(f"{score:>3}  {e.name}  [{e.type or '-'}]  {e.description}\n     {e.agent or '-'} · {modified} · {e.path}")
+    return "\n".join(lines)

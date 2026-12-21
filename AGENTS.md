@@ -4,7 +4,7 @@ Mnemo is an open-source local MCP server that lets coding agents share one set o
 
 ## Status
 
-**Design v0.4 settled; P1 in progress, steps 1–2 of 6 done** (project resolution, reading, search, writing entries and state; `mnemo recall`, `mnemo state`). Follow the steps in §10 of `docs/DESIGN.md`. Run tests with `uv run pytest`. In step 4, the maintainer reviews the `install --dry-run` change list before any real `install`.
+**Design v0.4 settled; P1 in progress, steps 1–3 of 6 done** (reading, search, writing, state, the MCP server and `session-start`; install is next). Follow the steps in §10 of `docs/DESIGN.md`. Run tests with `uv run pytest`. The repo's `.mcp.json` registers the development server with Claude Code for this repo only. In step 4, the maintainer reviews the `install --dry-run` change list before any real `install`.
 
 ## Rules
 
