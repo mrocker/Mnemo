@@ -27,6 +27,11 @@ mnemo = "mnemo.cli:main"
 [dependency-groups]
 dev = ["pytest>=8"]
 
+# The lock file records where each package came from: pin the public index, not a contributor's mirror.
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
