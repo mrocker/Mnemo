@@ -86,12 +86,13 @@ def write_entry(store: Path, name: str, description: str, type: str, body: str, 
     description = " ".join(description.split())
     store.mkdir(parents=True, exist_ok=True)
     path = store / f"{name}.md"
-    atomic_write(
-        path,
-        f"---\nname: {name}\ndescription: {yaml_scalar(description)}\nmetadata:\n"
-        f"  type: {type}\n  agent: {yaml_scalar(agent)}\n  modified: {_now()}\n---\n{body.strip()}\n",
-    )
-    _upsert_index(store, name, description)
+    with _lock(store):  # one lock over the file and its index line, so the last writer wins in both
+        atomic_write(
+            path,
+            f"---\nname: {name}\ndescription: {yaml_scalar(description)}\nmetadata:\n"
+            f"  type: {type}\n  agent: {yaml_scalar(agent)}\n  modified: {_now()}\n---\n{body.strip()}\n",
+        )
+        _upsert_index(store, name, description)
     return path
 
 
@@ -136,26 +137,29 @@ def yaml_scalar(value: str) -> str:
     return value if re.fullmatch(r"[\w./@+-]+", value) else json.dumps(value, ensure_ascii=False)
 
 
+class IndexBusy(RuntimeError):
+    """MEMORY.md kept changing under Mnemo; the entry itself is already saved."""
+
+
 def _upsert_index(store: Path, name: str, description: str) -> None:
     """Replace the entry's MEMORY.md line, found by the file name in its link, or append it.
 
-    The lock only stops other Mnemo processes. Claude Code's native memory writes MEMORY.md
-    without it, so re-check mtime right before replacing and redo the edit if it moved.
+    The caller holds the lock, which only stops other Mnemo processes. Claude Code's native memory
+    writes MEMORY.md without it, so re-check mtime right before replacing and redo the edit if it moved.
     """
     index = store / INDEX
     line = f"- [{name}]({name}.md) — {description}"
     link = re.compile(rf"^.*\]\({re.escape(name)}\.md\).*$", re.M)
-    with _lock(store):
-        for _ in range(5):
-            before = _mtime(index)
-            text = _read(index)
-            new, found = link.subn(lambda _: line, text, count=1)
-            if not found:
-                new = text + ("\n" if text and not text.endswith("\n") else "") + line + "\n"
-            if _mtime(index) == before:
-                atomic_write(index, new)
-                return
-    raise RuntimeError(f"{index} kept changing while Mnemo tried to update it")
+    for _ in range(5):
+        before = _mtime(index)
+        text = _read(index)
+        new, found = link.subn(lambda _: line, text, count=1)
+        if not found:
+            new = text + ("\n" if text and not text.endswith("\n") else "") + line + "\n"
+        if _mtime(index) == before:
+            atomic_write(index, new)
+            return
+    raise IndexBusy(f"saved {name}.md, but {index} kept changing, so its line there is not updated; save the entry again")
 
 
 @contextmanager

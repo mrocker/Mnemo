@@ -1,11 +1,15 @@
 import asyncio
 import os
 import sys
+from pathlib import Path
 
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
+from mnemo import store
 from mnemo.server import build
+
+FIXTURES = Path(__file__).parent / "fixtures" / "memories"
 
 TOOLS = ["get_state", "read", "recall", "remember", "update_state"]
 
@@ -65,8 +69,43 @@ def test_state_round_trip(home, mkdir):
     assert "agent: claude" in text(call(server, "get_state", project=shop))
 
 
-def test_bad_input_comes_back_as_a_tool_error(home, mkdir):
+def test_global_and_all_scopes_work_outside_a_project(home, mkdir, memories, config_toml):
+    config_toml('global_sources = ["~/notes"]')
+    memories(mkdir("code/shop"), "deploy_steps")
+    (mkdir("notes") / "user_workstyle.md").write_text((FIXTURES / "user_workstyle.md").read_text())
+    server = build("codex")
+    for project in (str(home), str(home.parent / "scratch")):
+        assert "deploy_steps" in text(call(server, "recall", query="deploy", project=project, scope="all"))
+        assert "user_workstyle" in text(call(server, "recall", query="small", project=project, scope="global"))
+
+
+def test_an_existing_entry_is_overwritten_where_it_is(home, mkdir, memories):
     shop = mkdir("code/shop")
+    own = memories(shop, "deploy_steps", store="mnemo")  # saved before Claude Code was installed
+    mkdir(".claude")
+    args = {"name": "deploy_steps", "description": "new steps", "type": "project", "body": "b", "project": str(shop)}
+    server = build("codex")
+    assert text(call(server, "remember", **args)) == str(own / "deploy_steps.md")
+    assert text(call(server, "recall", query="deploy", project=str(shop))).count("deploy_steps  [") == 1
+
+
+def test_replies_follow_a_language_set_after_the_server_started(home, mkdir, config_toml):
+    server = build("codex")
+    config_toml('language = "zh"')
+    assert text(call(server, "recall", query="nothing", project=str(mkdir("code/shop")))) == "没有匹配的记忆。"
+
+
+def test_a_busy_index_is_explained(home, mkdir, monkeypatch):
+    ticks = iter(range(100))
+    monkeypatch.setattr(store, "_mtime", lambda path: next(ticks))  # MEMORY.md changes on every look
+    args = {"name": "api_auth", "description": "d", "type": "project", "body": "b", "project": str(mkdir("code/shop"))}
+    result = call(build("codex"), "remember", **args)
+    assert result.is_error and "save the entry again" in text(result)
+
+
+def test_bad_input_comes_back_as_a_tool_error(home, mkdir, memories):
+    shop = mkdir("code/shop")
+    known = memories(shop, "deploy_steps")
     (home / "secret.md").write_text("top secret")
     server = build("codex")
     for tool, args, reason in [
@@ -74,6 +113,8 @@ def test_bad_input_comes_back_as_a_tool_error(home, mkdir):
         ("read", {"name": "../secret", "project": str(shop)}, "[a-z0-9_-]"),
         ("recall", {"query": "x", "project": str(home)}, "not a project"),
         ("recall", {"query": "x", "project": str(shop), "scope": "everything"}, "unknown scope"),
+        ("read", {"path": str(known / "gone.md")}, "no such memory file"),
+        ("remember", {"name": "n", "description": "d", "type": "project", "body": "", "project": str(shop), "scope": "team"}, "unknown scope"),
         ("remember", {"name": "Bad Name", "description": "d", "type": "project", "body": "", "project": str(shop)}, "name must match"),
     ]:
         result = call(server, tool, **args)

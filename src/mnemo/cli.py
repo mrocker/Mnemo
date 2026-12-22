@@ -40,7 +40,10 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = config.load()
     try:
-        project = resolve(args.project, cfg)
+        if args.command == "recall":
+            dirs = scope_dirs(args.scope, args.project, cfg)
+        else:
+            project = resolve(args.project, cfg)
     except ProjectError as e:
         print(f"mnemo: {e}", file=sys.stderr)
         return 2
@@ -54,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     types = GLOBAL_TYPES if args.scope == "global" else None
-    print(format_hits(recall(" ".join(args.query), scope_dirs(args.scope, project, cfg), types), language(cfg)))
+    print(format_hits(recall(" ".join(args.query), dirs, types), language(cfg)))
     return 0
 
 
@@ -77,7 +80,7 @@ def _parser() -> argparse.ArgumentParser:
         state_cmd.add_argument(f"--{field.replace('_', '-')}", dest=field, help="fields left out are written empty")
 
     for sub in (recall_cmd, state_cmd):
-        sub.add_argument("--project", default=".", help="project path, or a name under a configured root (default: .)")
+        sub.add_argument("--project", default=".", help="project path, or a name under a configured root (default: .); recall uses it only with --scope project")
 
     commands.add_parser("sync", help="copy ~/.mnemo/global.md into the agents' generated sections now")
     for name, help in [("install", "set up the built-in agents found on PATH"), ("uninstall", "remove what install added")]:

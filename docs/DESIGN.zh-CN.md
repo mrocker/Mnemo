@@ -45,7 +45,7 @@ Mnemo 让编码 Agent 在你所有的项目上共用一套记忆和交接状态�
 | D2 | 交接状态放哪 | **集中放**在 `~/.mnemo/projects/<slug>/state.md`，一个项目一页，有变化就原地覆盖 | 放进项目仓库：每个仓库都要写，还会污染 `git status`。放进 Claude 记忆目录：Claude 整理记忆时可能把它改掉 |
 | D3 | 全局层的形态 | **一份精简正本** `~/.mnemo/global.md`（8KB 以内），各家的全局指令都引用它。Agent 想改全局层只能先投进收件箱，由用户合并 | 直接用全部 user/feedback 记忆：会超出 agy 单文件 24KB 的上限和规则总量预算 |
 | D4 | 检索方式 | **查询时用纯 Python 全文扫描**（实测数据见附录 A）。返回候选，读哪条由调用方的模型判断 | ripgrep：多一个依赖，没有实际收益。索引或向量库：当前体量用不上，等总量涨到 10 倍或者召回明显不准时再考虑 |
-| D5 | 并发控制 | **轻量租约**，只提示，不拦截（P2）。写文件一律原子替换。改 MEMORY.md 索引时加文件锁，替换前再比一次 mtime。state.md 整页重写，不用加锁 | 强制锁：要处理死锁和过期，Agent 崩溃后锁会残留 |
+| D5 | 并发控制 | **轻量租约**，只提示，不拦截（P2）。写文件一律原子替换。写记忆和它在 MEMORY.md 里的索引行，共用一把文件锁，替换索引前再比一次它的 mtime。state.md 整页重写，不用加锁 | 强制锁：要处理死锁和过期，Agent 崩溃后锁会残留 |
 | D6 | 开场读、收工写、项目识别 | **开场读**：有 hook 的用 hook，否则靠全局层里的指令。**收工写**：各家都靠指令。**项目识别**：所有工具都显式传 `project` | 用 Stop hook 强制写回：每次停下都要多跑一轮 |
 | D7 | 技术栈 | **Python ≥ 3.11 + 官方 MCP SDK**（v2，`MCPServer`），走 stdio。发布到 PyPI，用 `uv tool install` 或 `pipx` 安装，命令叫 `mnemo` | TypeScript 或 Rust：看不到明显收益 |
 | D8 | Agent 支持方式 | **一张适配器表**，每个 Agent 一条数据：全局指令文件、怎么引用全局层、MCP 注册方式、hook 配置和输出格式、原生记忆位置。新增一个 Agent 就是加一条数据 | 插件机制：一张数据表就够了，用不着这套机制 |
@@ -131,14 +131,14 @@ Mnemo 让编码 Agent 在你所有的项目上共用一套记忆和交接状态�
   4. 从路径往上找到上限为止，第一个已经有记忆库的目录就是项目。这样 `mono/app` 这种有自己记忆的子项目也能认对，又不会越过项目边界。都没有，上限本身就是项目。
   5. slug 规则和 Claude Code 一致：绝对路径里的非字母数字字符都换成 `-`。
 - **读的来源。**
-  - `scope=project`：该项目的记忆库，不含 `_archive/`。如果 D1 的两个位置都存在（Claude Code 是后来才装的），两处都读，写入 Claude 的那个。
+  - `scope=project`：该项目的记忆库，不含 `_archive/`。如果 D1 的两个位置都存在（Claude Code 是后来才装的），两处都读。新记忆写进 Claude 的那个；已有的记忆在原处覆盖，所以一个项目里同一个名字不会有两份。
   - `scope=global`：配置项 `global_sources` 列出的目录里 `user` 和 `feedback` 类的条目，默认为空。`global.md` 本身已经在上下文里，不重复检索。
   - `scope=all`：所有项目的记忆库（跳过第 2 步里那些不算项目的目录），加上配置项 `extra_sources` 列出的只读目录，比如另一个 Agent 自己的记忆。
 - **条目身份。** 一条记忆以文件名（去掉 `.md`）为准，下文的 name 都指它。frontmatter 里的 `name` 不作依据，因为 Claude Code 自己写的文件，frontmatter 的 name 经常和文件名对不上（附录 A）。
 - **写的规则。**
   - `remember` 把 `<name>.md` 写进项目的记忆库，name 必须符合 `[a-z0-9_-]+`。格式见 5.2。
   - 同名就覆盖：先写临时文件，再原子替换。
-  - 然后在文件锁保护下更新 MEMORY.md 里对应的索引行。文件锁只挡得住其他 Mnemo 进程，挡不住 Claude Code 的原生写入，所以替换前再比一次 MEMORY.md 的 mtime；变了就重新读、重新改。
+  - 然后更新 MEMORY.md 里对应的索引行。两步共用一把文件锁，两个 Agent 同时存同一个名字时，文件和索引行都以后写的那个为准。文件锁只挡得住其他 Mnemo 进程，挡不住 Claude Code 的原生写入，所以替换前再比一次 MEMORY.md 的 mtime；变了就重新读、重新改。一直在变的话，告诉 Agent 记忆已经存好、索引行没更新，让它再存一次。
   - 项目还没有记忆库时，自动创建。
 - **来源标识。** Mnemo 写入时会带上 `agent` 字段。没有这个字段的条目，视为 Claude Code 原生记忆写的。
 
@@ -178,7 +178,7 @@ Mnemo 不调用任何 LLM。哪条记忆相关、该不该采信，都由调用�
     state.md            交接状态
     memory/             项目记忆（没装 Claude Code 时）
     lease.json          租约（P2）
-  locks/                每个记忆库一个锁文件，更新它的 MEMORY.md 时加锁
+  locks/                每个记忆库一个锁文件，写记忆和它的 MEMORY.md 索引行时加锁
   backups/<时间戳>-<命令>/  install / uninstall 时备份的文件，附 manifest.json
 ```
 
@@ -235,9 +235,9 @@ agent: codex
 
 | 工具 | 期 | 输入 | 输出 |
 |---|---|---|---|
-| `recall` | P1 | `query`，空格分开的关键词；`project`（必填）；`scope`，默认 `project` | 候选列表，最多 20 条，每条含 name、描述、类型、agent、修改时间、路径。打分：每个关键词不分大小写做子串匹配，命中名称（文件名或 frontmatter 的 `name`）记 3 分、描述记 2 分、正文记 1 分，各词分数相加，同分按修改时间倒序 |
+| `recall` | P1 | `query`，空格分开的关键词；`project`（必填，只有 `scope=project` 用到）；`scope`，默认 `project` | 候选列表，最多 20 条，每条含 name、描述、类型、agent、修改时间、路径。打分：每个关键词不分大小写做子串匹配，命中名称（文件名或 frontmatter 的 `name`）记 3 分、描述记 2 分、正文记 1 分，各词分数相加，同分按修改时间倒序 |
 | `read` | P1 | `path`，必须在已知来源内；或 `name` 加 `project` | 全文 |
-| `remember` | P1 | `name`（文件名，不含 `.md`）、`description`、`type`（`user`、`feedback`、`project` 或 `reference`，和 Claude Code 一致）、`body`；`project`；`scope`，默认 `project` | 写入路径；`scope=global` 时返回"已进收件箱" |
+| `remember` | P1 | `name`（文件名，不含 `.md`）、`description`、`type`（`user`、`feedback`、`project` 或 `reference`，和 Claude Code 一致）、`body`；`project`；`scope`，`project`（默认）或 `global` | 写入路径；`scope=global` 时返回"已进收件箱" |
 | `get_state` | P1 | `project` | state.md 全文，没有就返回"还没有交接记录" |
 | `update_state` | P1 | `project`；`doing`、`stopped_at`、`next`、`open_questions`，都必填，可以为空；整页重写 | 写入后的全文 |
 | `claim` / `release` | P2 | `project`、`intent`、`ttl`（默认 2h） | 租约信息 |
@@ -256,7 +256,7 @@ agent: codex
 ## 7. 开场注入（session-start）
 
 - **项目从哪来。** 从 stdin 读 hook 的输入 JSON，取其中的 `cwd`；取不到就用进程的当前目录。然后按 4.2 归一。不属于任何项目时（比如 Agent 是在 `$HOME` 或某个 root 下启动的），什么都不输出，以 0 退出，免得挡住会话启动。
-- **内容。** 总长控制在 4KB 以内，按下面的顺序拼，超长就从后往前截：
+- **内容。** 总长控制在 4KB 以内，按下面的顺序拼。标题、收件箱那一行和提示行一定保留；交接内容放不下时截断（不截半个字），末尾加一行，提示用 `get_state` 读完整内容：
   1. 标题行：`## Mnemo 交接 · <项目名>（<路径>）`。
   2. state.md 全文，包括 frontmatter 里的 `updated` 和 `agent`，接手方据此判断记录是否过时；没有就写"还没有交接记录"。
   3. 租约提示（P2）。
@@ -344,7 +344,7 @@ P1 估算约 1,110 行，只作参考，不设上限。实际明显超出时，�
 |---|---|
 | Claude Code 改了记忆目录的路径或格式 | 条目身份只认文件名，frontmatter 只依赖 `description` 和 `type`；路径规则集中在 `project.py` 一处 |
 | Codex、agy 的会话格式不公开，随时可能变 | 只有 `recover`（P2）会读它们，属于兜底功能，坏了不影响主路 |
-| 多个 Agent 或 Claude Code 原生记忆同时写同一个文件 | 原子替换；MEMORY.md 的文件锁挡住其他 Mnemo 进程，替换前的 mtime 复核挡住 Claude Code 的原生写入；state.md 整页重写，不需要锁 |
+| 多个 Agent 或 Claude Code 原生记忆同时写同一个文件 | 原子替换；每个记忆库一把文件锁，罩住记忆和它的 MEMORY.md 索引行，挡住其他 Mnemo 进程，替换前的 mtime 复核挡住 Claude Code 的原生写入；state.md 整页重写，不需要锁 |
 | 全局层超出上下文预算 | 正本 8KB 以内，开场注入 4KB 以内 |
 | `global.md` 和项目记忆里的旧副本冲突 | 正本里写明"冲突时以本文件为准" |
 | 各 Agent 写出来的记忆质量参差不齐 | 每条标明来源 agent；发现过期就当场覆盖；全局层的改动走收件箱 |

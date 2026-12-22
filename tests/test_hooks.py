@@ -38,12 +38,17 @@ def test_state_and_inbox_are_included(mkdir):
     assert "agent: codex" in out and "auth refactor" in out and "Global inbox: 1 item" in out
 
 
-def test_injection_is_capped_at_4kb_without_splitting_characters(mkdir, monkeypatch):
+def test_a_long_handoff_is_cut_but_the_inbox_line_and_hint_survive(mkdir, monkeypatch):
     shop = mkdir("code/shop")
     monkeypatch.setenv("LANG", "zh_CN.UTF-8")
-    state.update(shop, "codex", config.load(), doing="长" * 3000, stopped_at="", next="", open_questions="")
-    out = start("claude", shop)
-    assert len(out.encode()) <= MAX_BYTES and out.startswith("## Mnemo 交接 · shop") and out.endswith("长")
+    state.update(shop, "codex", config.load(), doing="长" * 3000, stopped_at="", next="ship it", open_questions="")
+    propose_global("small_prs", "Prefer small PRs", "feedback", "", "codex")
+    out = start("codex", shop)
+    assert len(out.encode()) <= MAX_BYTES and out.startswith("## Mnemo 交接 · shop")
+    *_, handoff, inbox, hint = out.split("\n\n")
+    kept, cut = handoff.rsplit("\n", 1)
+    assert kept.endswith("长") and "mnemo.get_state" in cut and "全局收件箱有 1 条" in inbox
+    assert hint.endswith("收工前调用 mnemo.update_state。") and "ship it" not in out
 
 
 def test_falls_back_to_the_working_directory(mkdir, monkeypatch):

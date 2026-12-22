@@ -71,3 +71,5 @@ def test_cli_recall(capsys, home, mkdir, memories):
     assert cli.main(["recall", "deploy", "--project", str(shop)]) == 0
     assert "deploy_steps" in capsys.readouterr().out
     assert cli.main(["recall", "deploy", "--project", str(home)]) == 2
+    assert cli.main(["recall", "deploy", "--project", str(home), "--scope", "all"]) == 0
+    assert "deploy_steps" in capsys.readouterr().out

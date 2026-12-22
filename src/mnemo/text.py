@@ -17,6 +17,7 @@ STRINGS = {
         "inbox": "Global inbox: {n} item(s) waiting to be merged into ~/.mnemo/global.md.",
         "index": "Memory index (first lines of MEMORY.md):",
         "hint": 'Details: mnemo.recall(project="{path}"); before you stop: mnemo.update_state.',
+        "cut": '[Handoff cut to fit. Read the whole page with mnemo.get_state(project="{path}").]',
         "tool_recall": (
             "Search this project's memories by keyword. Pass several space-separated keywords, including "
             "synonyms in each language the memories use. project: the current project path. scope: project "
@@ -79,6 +80,7 @@ this file wins: projects may still hold stale copies of global preferences.
         "inbox": "全局收件箱有 {n} 条待合并到 ~/.mnemo/global.md。",
         "index": "记忆索引（MEMORY.md 前几行）：",
         "hint": '细节用 mnemo.recall(project="{path}")；收工前调用 mnemo.update_state。',
+        "cut": '[交接太长，这里截断了。完整内容用 mnemo.get_state(project="{path}") 读取。]',
         "tool_recall": (
             "按关键词检索本项目的记忆。query 用空格分开的几个关键词，记忆里用到的每种语言都给上同义词。"
             "project：当前项目路径。scope：project（默认）、global（用户自己的偏好）或 all（所有项目）。"

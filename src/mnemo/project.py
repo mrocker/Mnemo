@@ -46,10 +46,10 @@ def resolve(project: str, cfg: Config) -> Path:
     return ceiling
 
 
-def scope_dirs(scope: str, project: Path, cfg: Config) -> list[Path]:
-    """The memory directories a search in this scope reads."""
+def scope_dirs(scope: str, project: str, cfg: Config) -> list[Path]:
+    """The memory directories a search in this scope reads; only scope=project needs `project`."""
     if scope == "project":
-        return store_dirs(project)
+        return store_dirs(resolve(project, cfg))
     if scope == "global":
         return [d for d in cfg.global_sources if d.is_dir()]
     if scope == "all":
@@ -58,13 +58,16 @@ def scope_dirs(scope: str, project: Path, cfg: Config) -> list[Path]:
 
 
 def all_dirs(cfg: Config) -> list[Path]:
-    """Every project memory store, except those of non-projects ($HOME, roots), plus extra_sources."""
+    """Every project memory store, except those of non-projects ($HOME, roots, temp folders), plus extra_sources."""
     banned = {slug(p) for h in (home(), *cfg.roots) for p in (h, *h.parents)}
+    temp, mine = tuple(f"{slug(t)}-" for t in _temp_dirs()), f"{slug(home())}-"
     stores = [
         d
         for base in (claude_dir(), mnemo_dir())
         for d in sorted((base / "projects").glob("*/memory"))
-        if d.is_dir() and d.parent.name not in banned
+        if d.is_dir()
+        and d.parent.name not in banned
+        and not (d.parent.name.startswith(temp) and not d.parent.name.startswith(mine))
     ]
     return stores + [d for d in cfg.extra_sources if d.is_dir()]
 
@@ -83,7 +86,7 @@ def _lookup(name: str, cfg: Config) -> Path:
                 if child.is_dir():
                     children.setdefault(child.name.lower(), child)
     if name.lower() in children:
-        return children[name.lower()]
+        return children[name.lower()].resolve()  # a symlinked project gets the same slug as by path
     close = difflib.get_close_matches(name.lower(), list(children), n=3)
     hint = f"; did you mean: {', '.join(children[c].name for c in close)}" if close else ""
     raise ProjectError(f"no project named '{name}' under the configured roots{hint}")
@@ -96,8 +99,13 @@ def _never_project(path: Path, cfg: Config) -> bool:
 
 def _in_temp(path: Path) -> bool:
     """Throwaway folders (scripted agent runs, scratchpads) live in a temp directory, outside $HOME."""
-    temps = {Path(d).resolve() for d in (tempfile.gettempdir(), "/tmp", "/var/tmp")}
-    return not path.is_relative_to(home()) and any(path.is_relative_to(t) for t in temps)
+    return not path.is_relative_to(home()) and any(path.is_relative_to(t) for t in _temp_dirs())
+
+
+def _temp_dirs() -> set[Path]:
+    """The system temp directories, as named and resolved (on macOS /tmp is /private/tmp)."""
+    named = [Path(d) for d in (tempfile.gettempdir(), "/tmp", "/var/tmp")]
+    return {*named, *(d.resolve() for d in named)}
 
 
 def _ceiling(path: Path, cfg: Config) -> Path:

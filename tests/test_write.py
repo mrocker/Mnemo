@@ -2,6 +2,7 @@ import os
 import stat
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -61,6 +62,23 @@ def test_index_update_survives_a_concurrent_native_write(tmp_path, home, monkeyp
         "- [Native](native.md) — written by Claude",
         "- [new_entry](new_entry.md) — desc",
     ]
+
+
+def test_same_name_writers_leave_file_and_index_in_step(tmp_path, home, monkeypatch):
+    real, rival = store._upsert_index, []
+
+    def slow_index(*args):
+        if not rival:  # a second writer of the same entry arrives between the first one's file and index line
+            rival.append(threading.Thread(target=write_entry, args=(tmp_path, "deploy", "second", "project", "b", "agy")))
+            rival[0].start()
+            rival[0].join(0.3)
+        real(*args)
+
+    monkeypatch.setattr(store, "_upsert_index", slow_index)
+    write_entry(tmp_path, "deploy", "first", "project", "a", "codex")
+    rival[0].join()
+    saved = load(tmp_path / "deploy.md").description
+    assert (tmp_path / "MEMORY.md").read_text() == f"- [deploy](deploy.md) — {saved}\n"
 
 
 def test_parallel_writers_lose_no_index_lines(tmp_path, home):

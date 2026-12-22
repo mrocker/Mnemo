@@ -44,7 +44,7 @@ Any agent entering any project knows three things from its first reply, without 
 | D2 | Where handoff state lives | **Centrally**, in `~/.mnemo/projects/<slug>/state.md`: one page per project, overwritten on change | In the project repo: touches every repo and dirties `git status`. In Claude's memory directory: Claude may rewrite it while tidying its memories |
 | D3 | Shape of the global layer | **One short canonical file**, `~/.mnemo/global.md` (8 KB max), included by every agent's global instructions. Agents can only propose changes through an inbox; the user merges them | The full set of user/feedback memories: exceeds agy's 24 KB per-file limit and its total rule budget |
 | D4 | Search | **Pure-Python full scan at query time** (benchmarks in Appendix A). Returns candidates; the calling model decides what to read | ripgrep: an extra dependency for no real gain. An index or vector store: unneeded at this scale; revisit at 10× the volume or if recall is visibly poor |
-| D5 | Concurrency | **Advisory leases** that warn but never block (P2). Every write is an atomic replace. Updating the MEMORY.md index takes a file lock and re-checks mtime before replacing. state.md is rewritten whole and needs no lock | Hard locks: deadlocks, expiry, and stale locks after a crash |
+| D5 | Concurrency | **Advisory leases** that warn but never block (P2). Every write is an atomic replace. Writing an entry and its MEMORY.md line takes one file lock, and re-checks the index's mtime before replacing it. state.md is rewritten whole and needs no lock | Hard locks: deadlocks, expiry, and stale locks after a crash |
 | D6 | Read at start, write at end, project detection | **Start**: a hook where the agent has one; otherwise the instruction in the global layer. **End**: the instruction, for every agent. **Project**: every tool takes an explicit `project` | A Stop hook that forces write-back: an extra round on every stop |
 | D7 | Stack | **Python ≥ 3.11 and the official MCP SDK** (v2, `MCPServer`), over stdio. Published on PyPI and installed with `uv tool install` or `pipx`; the command is `mnemo` | TypeScript or Rust: no clear benefit |
 | D8 | Agent support | **An adapter table**: one data entry per agent (global instruction file, how it includes the global layer, MCP registration, hook config and output format, native memory location). Adding an agent means adding an entry | A plugin system: more machinery than a data table needs |
@@ -131,14 +131,14 @@ Takeaways:
   4. Walk up from the path to the ceiling; the first directory that already has a memory store is the project. This finds subprojects with their own memories, like `mono/app`, without crossing project boundaries. If none has one, the ceiling is the project.
   5. The slug follows Claude Code's rule: every non-alphanumeric character of the absolute path becomes `-`.
 - **Read sources.**
-  - `scope=project`: the project's memory store, excluding `_archive/`. If both locations from D1 exist (Claude Code was installed later), both are read and writes go to Claude's.
+  - `scope=project`: the project's memory store, excluding `_archive/`. If both locations from D1 exist (Claude Code was installed later), both are read. New entries go to Claude's; an entry that already exists is overwritten where it is, so a project never holds two copies of one name.
   - `scope=global`: the `user` and `feedback` entries in the directories listed in `global_sources` (config). Empty by default. `global.md` itself is already in context and isn't searched.
   - `scope=all`: every project memory store, skipping those of non-projects (step 2), plus the read-only directories in `extra_sources` (config), such as another agent's own memory.
 - **Entry identity.** An entry is identified by its file name without `.md`; "name" below always means that. The frontmatter `name` is not used for identity, because Claude Code's own files often don't match their file names (Appendix A).
 - **Write rules.**
   - `remember` writes `<name>.md` into the project's store; names must match `[a-z0-9_-]+`. Format in §5.2.
   - The same name overwrites: write a temp file, then replace atomically.
-  - Then update the entry's line in MEMORY.md under a file lock. The lock only stops other Mnemo processes, not Claude Code's native writes, so Mnemo re-checks MEMORY.md's mtime just before replacing; if it changed, Mnemo re-reads the file and redoes the edit.
+  - Then update the entry's line in MEMORY.md. One file lock covers both steps, so when two agents save the same name at once, the file and its index line both end with the last one. The lock only stops other Mnemo processes, not Claude Code's native writes, so Mnemo re-checks MEMORY.md's mtime just before replacing; if it changed, Mnemo re-reads the file and redoes the edit. If it keeps changing, the agent is told the entry is saved but its index line isn't, and to save it again.
   - If the project has no store yet, Mnemo creates one.
 - **Provenance.** Mnemo writes an `agent` field. Entries without one count as written by Claude Code's native memory.
 
@@ -178,7 +178,7 @@ Mnemo never calls an LLM. Which memories are relevant, and whether to trust them
     state.md            handoff state
     memory/             project memories, when Claude Code isn't installed
     lease.json          lease (P2)
-  locks/                one lock file per memory store, taken while updating its MEMORY.md
+  locks/                one lock file per memory store, taken while writing an entry and its MEMORY.md line
   backups/<timestamp>-<command>/  files backed up by install / uninstall, with manifest.json
 ```
 
@@ -235,9 +235,9 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 
 | Tool | Phase | Input | Output |
 |---|---|---|---|
-| `recall` | P1 | `query`, space-separated keywords; `project` (required); `scope`, default `project` | Up to 20 candidates, each with name, description, type, agent, modified time and path. Scoring: each keyword is a case-insensitive substring match; a hit in the name (file name or frontmatter `name`) scores 3, in the description 2, in the body 1; keyword scores add up; ties go to the most recently modified |
+| `recall` | P1 | `query`, space-separated keywords; `project` (required; only `scope=project` uses it); `scope`, default `project` | Up to 20 candidates, each with name, description, type, agent, modified time and path. Scoring: each keyword is a case-insensitive substring match; a hit in the name (file name or frontmatter `name`) scores 3, in the description 2, in the body 1; keyword scores add up; ties go to the most recently modified |
 | `read` | P1 | `path`, which must be inside a known source; or `name` plus `project` | Full text |
-| `remember` | P1 | `name` (file name without `.md`), `description`, `type` (`user`, `feedback`, `project` or `reference`, as in Claude Code), `body`; `project`; `scope`, default `project` | Path written; for `scope=global`, "added to inbox" |
+| `remember` | P1 | `name` (file name without `.md`), `description`, `type` (`user`, `feedback`, `project` or `reference`, as in Claude Code), `body`; `project`; `scope`, `project` (default) or `global` | Path written; for `scope=global`, "added to inbox" |
 | `get_state` | P1 | `project` | Full state.md, or "no handoff yet" |
 | `update_state` | P1 | `project`; `doing`, `stopped_at`, `next`, `open_questions`, all required, may be empty; rewrites the whole page | Full text as written |
 | `claim` / `release` | P2 | `project`, `intent`, `ttl` (default 2h) | Lease info |
@@ -256,7 +256,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 ## 7. Session-start injection
 
 - **Which project.** Read the hook's input JSON from stdin and take `cwd`; failing that, use the process's working directory. Resolve it per §4.2. If it isn't a project (say, the agent started in `$HOME` or in a root), print nothing and exit 0, so session start is never blocked.
-- **Content.** At most 4 KB, assembled in this order and truncated from the end:
+- **Content.** At most 4 KB, assembled in this order. The title, the inbox line and the hint are always included. A handoff too long for the room left is cut, never mid-character, and ends with a line pointing to `get_state` for the whole page:
   1. Title line: `## Mnemo handoff · <project name> (<path>)`.
   2. The full state.md, including `updated` and `agent` from its frontmatter so the next agent can judge how fresh it is; or "No handoff yet".
   3. Lease notice (P2).
@@ -344,7 +344,7 @@ All paths derive from `~`; there are no path settings. Tests point `HOME` at a t
 |---|---|
 | Claude Code changes its memory directory path or format | Identity is the file name; frontmatter only needs `description` and `type`; path rules live in `project.py` |
 | Codex and agy transcript formats are private and may change | Only `recover` (P2) reads them; it's a fallback, so breaking it doesn't affect the main path |
-| Several agents, or Claude Code's native memory, write the same file at once | Atomic replace; a file lock on MEMORY.md stops other Mnemo processes, and an mtime re-check before replacing catches Claude Code's native writes; state.md is rewritten whole and needs no lock |
+| Several agents, or Claude Code's native memory, write the same file at once | Atomic replace; one file lock per store over an entry and its MEMORY.md line stops other Mnemo processes, and an mtime re-check before replacing catches Claude Code's native writes; state.md is rewritten whole and needs no lock |
 | The global layer outgrows the context budget | Canonical file 8 KB max; injection 4 KB max |
 | `global.md` conflicts with stale copies in project memories | The canonical file states that it wins |
 | Memory quality varies across agents | Each entry records its agent; stale entries get overwritten on sight; global changes go through the inbox |

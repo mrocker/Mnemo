@@ -55,6 +55,13 @@ def test_folders_in_a_temp_directory_are_not_projects(home, tmp_path):
     assert resolve(str(shop), config.load()) == shop
 
 
+def test_a_symlinked_project_has_one_slug_by_name_or_path(home, mkdir, config_toml):
+    config_toml('roots = ["~/code"]')
+    real = mkdir("elsewhere/shop", "code")
+    (home / "code/shop").symlink_to(real)
+    assert resolve("shop", config.load()) == resolve(str(home / "code/shop"), config.load()) == real
+
+
 def test_bare_name_lookup(mkdir, config_toml):
     shop = mkdir("code/shop")
     with pytest.raises(ProjectError, match="pass a path"):
@@ -78,10 +85,12 @@ def test_store_dirs_reads_both_locations(mkdir, memories):
     assert store_dirs(shop) == [claude, own]
 
 
-def test_scope_all_skips_home_and_roots(home, mkdir, memories, config_toml):
+def test_scope_all_skips_home_roots_and_temp_folders(home, mkdir, memories, config_toml):
     config_toml('roots = ["~/code"]\nextra_sources = ["~/agent-memory"]')
     extra = mkdir("agent-memory")
     shop_store = memories(mkdir("code/shop"), "deploy_steps")
     memories(home, "user_workstyle")
     memories(home / "code", "user_workstyle")
-    assert scope_dirs("all", home / "code/shop", config.load()) == [shop_store, extra]
+    memories(home.parent / "scratch", "user_workstyle")  # a session in a temp folder, outside $HOME
+    for project in ("~/code/shop", "~", str(home.parent / "scratch")):  # project doesn't matter for scope=all
+        assert scope_dirs("all", project, config.load()) == [shop_store, extra]
