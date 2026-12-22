@@ -136,7 +136,7 @@ Takeaways:
   - `scope=all`: every project memory store, skipping those of non-projects (step 2), plus the read-only directories in `extra_sources` (config), such as another agent's own memory.
 - **Entry identity.** An entry is identified by its file name without `.md`; "name" below always means that. The frontmatter `name` is not used for identity, because Claude Code's own files often don't match their file names (Appendix A).
 - **Write rules.**
-  - `remember` writes `<name>.md` into the project's store; names must match `[a-z0-9_-]+`. Format in §5.2.
+  - `remember` writes `<name>.md` into the project's store; names must match `[a-z0-9_-]+`, and `memory` is reserved for `MEMORY.md`. Format in §5.2.
   - The same name overwrites: write a temp file, then replace atomically.
   - Then update the entry's line in MEMORY.md. One file lock covers both steps, so when two agents save the same name at once, the file and its index line both end with the last one. The lock only stops other Mnemo processes, not Claude Code's native writes, so Mnemo re-checks MEMORY.md's mtime just before replacing; if it changed, Mnemo re-reads the file and redoes the edit. If it keeps changing, the agent is told the entry is saved but its index line isn't, and to save it again.
   - If the project has no store yet, Mnemo creates one.

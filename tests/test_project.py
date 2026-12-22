@@ -91,6 +91,8 @@ def test_scope_all_skips_home_roots_and_temp_folders(home, mkdir, memories, conf
     shop_store = memories(mkdir("code/shop"), "deploy_steps")
     memories(home, "user_workstyle")
     memories(home / "code", "user_workstyle")
+    memories(Path("/tmp"), "user_workstyle")
+    memories(Path("/tmp").resolve(), "user_workstyle")
     memories(home.parent / "scratch", "user_workstyle")  # a session in a temp folder, outside $HOME
     for project in ("~/code/shop", "~", str(home.parent / "scratch")):  # project doesn't matter for scope=all
         assert scope_dirs("all", project, config.load()) == [shop_store, extra]

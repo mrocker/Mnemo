@@ -106,16 +106,20 @@ def test_a_busy_index_is_explained(home, mkdir, monkeypatch):
 def test_bad_input_comes_back_as_a_tool_error(home, mkdir, memories):
     shop = mkdir("code/shop")
     known = memories(shop, "deploy_steps")
+    (known / "MEMORY.md").write_text("- [deploy_steps](deploy_steps.md) — kept\n")
+    tmp_store = memories(Path("/tmp"), "user_workstyle")
     (home / "secret.md").write_text("top secret")
     server = build("codex")
     for tool, args, reason in [
         ("read", {"path": str(home / "secret.md")}, "not a memory file"),
+        ("read", {"path": str(tmp_store / "user_workstyle.md")}, "not a memory file"),
         ("read", {"name": "../secret", "project": str(shop)}, "[a-z0-9_-]"),
         ("recall", {"query": "x", "project": str(home)}, "not a project"),
         ("recall", {"query": "x", "project": str(shop), "scope": "everything"}, "unknown scope"),
         ("read", {"path": str(known / "gone.md")}, "no such memory file"),
         ("remember", {"name": "n", "description": "d", "type": "project", "body": "", "project": str(shop), "scope": "team"}, "unknown scope"),
         ("remember", {"name": "Bad Name", "description": "d", "type": "project", "body": "", "project": str(shop)}, "name must match"),
+        ("remember", {"name": "memory", "description": "d", "type": "project", "body": "", "project": str(shop)}, "reserved"),
     ]:
         result = call(server, tool, **args)
         assert result.is_error and reason in text(result), (tool, args, text(result))

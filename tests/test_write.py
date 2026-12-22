@@ -100,11 +100,19 @@ def test_atomic_write_keeps_mode_and_leaves_no_temp_file(tmp_path):
     assert list(tmp_path.iterdir()) == [path]
 
 
-@pytest.mark.parametrize(("name", "type"), [("Bad Name", "project"), ("../escape", "project"), ("ok", "note")])
+@pytest.mark.parametrize(("name", "type"), [("Bad Name", "project"), ("../escape", "project"), ("memory", "project"), ("ok", "note")])
 def test_rejects_bad_name_or_type(tmp_path, home, name, type):
     with pytest.raises(ValueError):
         write_entry(tmp_path / "memory", name, "d", type, "b", "codex")
     assert not (tmp_path / "memory").exists()
+
+
+def test_memory_name_is_reserved_and_keeps_index_intact(tmp_path, home):
+    index = tmp_path / "MEMORY.md"
+    index.write_text("- [deploy_steps](deploy_steps.md) — kept\n")
+    with pytest.raises(ValueError, match="reserved"):
+        write_entry(tmp_path, "memory", "would wipe index", "project", "b", "codex")
+    assert index.read_text() == "- [deploy_steps](deploy_steps.md) — kept\n"
 
 
 def test_propose_global_appends_to_the_inbox(home):

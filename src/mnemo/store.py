@@ -183,6 +183,8 @@ def _mtime(path: Path) -> int | None:
 def _check(name: str, type: str) -> None:
     if not NAME.fullmatch(name):
         raise ValueError(f"name must match [a-z0-9_-]+ (it becomes the file name): {name!r}")
+    if name == INDEX.removesuffix(".md").lower():
+        raise ValueError(f"{name!r} is reserved for {INDEX}")
     if type not in TYPES:
         raise ValueError(f"type must be one of {', '.join(TYPES)}: {type!r}")
 

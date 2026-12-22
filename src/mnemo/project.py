@@ -59,8 +59,9 @@ def scope_dirs(scope: str, project: str, cfg: Config) -> list[Path]:
 
 def all_dirs(cfg: Config) -> list[Path]:
     """Every project memory store, except those of non-projects ($HOME, roots, temp folders), plus extra_sources."""
-    banned = {slug(p) for h in (home(), *cfg.roots) for p in (h, *h.parents)}
-    temp, mine = tuple(f"{slug(t)}-" for t in _temp_dirs()), f"{slug(home())}-"
+    temp_dirs = {t for t in _temp_dirs() if not t.is_relative_to(home())}
+    banned = {slug(p) for h in (home(), *cfg.roots) for p in (h, *h.parents)} | {slug(t) for t in temp_dirs}
+    temp, mine = tuple(f"{slug(t)}-" for t in temp_dirs), f"{slug(home())}-"
     stores = [
         d
         for base in (claude_dir(), mnemo_dir())
