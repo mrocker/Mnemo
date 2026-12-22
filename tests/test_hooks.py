@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 from mnemo import config, state
 from mnemo.hooks import MAX_BYTES, session_start
 from mnemo.store import propose_global
@@ -28,6 +30,19 @@ def test_claude_gets_the_state_but_not_the_index(mkdir, memories):
 def test_agy_gets_inject_steps_json(mkdir):
     data = json.loads(start("agy", mkdir("code/shop")))
     assert data["injectSteps"][0]["systemMessage"]["systemMessage"].startswith("## Mnemo handoff · shop")
+
+
+@pytest.mark.parametrize("agent", ["codex", "agy"])
+@pytest.mark.parametrize("claude_lines", [0, 1])
+def test_preview_shares_the_line_limit_across_both_indexes(mkdir, memories, agent, claude_lines):
+    shop = mkdir("code/shop")
+    lines = [f"- [entry_{i}](entry_{i}.md)" for i in range(31)]
+    (memories(shop) / "MEMORY.md").write_text("\n".join(lines[:claude_lines]))
+    (memories(shop, store="mnemo") / "MEMORY.md").write_text("\n".join(lines[claude_lines:]))
+    out = start(agent, shop)
+    if agent == "agy":
+        out = json.loads(out)["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert [line for line in out.splitlines() if line.startswith("- [entry_")] == lines[:30]
 
 
 def test_state_and_inbox_are_included(mkdir):

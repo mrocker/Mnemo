@@ -261,7 +261,7 @@ agent: codex
   2. state.md 全文，包括 frontmatter 里的 `updated` 和 `agent`，接手方据此判断记录是否过时；没有就写"还没有交接记录"。
   3. 租约提示（P2）。
   4. 全局收件箱不为空时，加一行"全局收件箱有 N 条待合并"。
-  5. 只给不会自己加载记忆索引的 Agent（Codex、agy）：该项目 MEMORY.md 的前 30 行以内，只放整行、放得下多少放多少，保证后面那行提示不会被截掉。Claude Code 会自动加载自己的索引，不重复给。
+  5. Codex 和 agy 会看到项目的 MEMORY.md 索引预览，合计最多 30 行，只放整行，并给后面的提示留出空间。两个记忆库都有索引时，先放 Claude Code 的索引，还有空间再接着放 Mnemo 的。Claude Code 会自动加载自己的索引，不重复给。
   6. 一句话提示："细节用 mnemo.recall(project=…)；收工前调用 mnemo.update_state。"
 - **启动要快。** 每次开会话都会跑 session-start，所以这条路径不导入 MCP SDK，只用标准库。
 - **各适配器的输出格式：**

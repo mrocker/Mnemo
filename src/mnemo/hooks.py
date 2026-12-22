@@ -5,6 +5,7 @@ This runs at every session start, so it imports the standard library only, never
 
 import json
 import os
+from itertools import chain, islice
 
 from . import agents, state
 from .config import Config
@@ -31,11 +32,12 @@ def session_start(agent: str, hook_input: str, cfg: Config) -> str:
     room = MAX_BYTES - _size(title, *notes, hint)
     handoff = _fit(state.get(project, cfg).strip(), room - len(SEP), t("cut", lang).format(path=project))
     room -= len(SEP) + len(handoff.encode())
-    index = next((d / INDEX for d in store_dirs(project) if (d / INDEX).is_file()), None)
-    if index and not adapter.loads_index:
+    if not adapter.loads_index:
         head = [t("index", lang)]  # whole lines only, as many as fit
         room -= len(SEP) + len(head[0].encode())
-        for line in index.read_text(encoding="utf-8").splitlines()[:INDEX_LINES]:
+        indexes = (d / INDEX for d in store_dirs(project))
+        lines = chain.from_iterable(p.read_text(encoding="utf-8").splitlines() for p in indexes if p.is_file())
+        for line in islice(lines, INDEX_LINES):
             room -= len(line.encode()) + 1
             if room < 0:
                 break

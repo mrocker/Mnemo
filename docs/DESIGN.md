@@ -261,7 +261,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
   2. The full state.md, including `updated` and `agent` from its frontmatter so the next agent can judge how fresh it is; or "No handoff yet".
   3. Lease notice (P2).
   4. If the global inbox isn't empty, one line: "Global inbox: N items to merge".
-  5. Only for agents that don't load the memory index themselves (Codex, agy): up to the first 30 lines of the project's MEMORY.md, whole lines only and only as many as fit, so the hint below is never cut off. Claude Code loads its own index, so it isn't repeated.
+  5. Codex and agy get up to 30 whole lines from the project's MEMORY.md files, leaving room for the hint below. When both stores have an index, the preview starts with Claude Code's and uses any remaining space for Mnemo's. Claude Code loads its own index, so it isn't repeated.
   6. One-line hint: "Details: mnemo.recall(project=…); before you stop: mnemo.update_state."
 - **Fast start.** session-start runs at every session start, so this path doesn't import the MCP SDK; it uses the standard library only.
 - **Output format per adapter:**
