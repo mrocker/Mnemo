@@ -2,6 +2,7 @@
 
 import difflib
 import re
+import tempfile
 from pathlib import Path
 
 from .config import Config, claude_dir, home, mnemo_dir
@@ -36,6 +37,8 @@ def resolve(project: str, cfg: Config) -> Path:
         raise ProjectError(f"not a directory: {path}")
     if _never_project(path, cfg):
         raise ProjectError(f"{path} is $HOME, a root, or above them, so it is not a project")
+    if _in_temp(path):
+        raise ProjectError(f"{path} is in a temporary directory, so it is not a project; Mnemo keeps nothing for it")
     ceiling = _ceiling(path, cfg)
     for d in (path, *path.parents):  # the ceiling is the path or one of its parents
         if store_dirs(d) or d == ceiling:
@@ -89,6 +92,12 @@ def _lookup(name: str, cfg: Config) -> Path:
 def _never_project(path: Path, cfg: Config) -> bool:
     """$HOME, each root, and their ancestors are never projects."""
     return any(p.is_relative_to(path) for p in (home(), *cfg.roots))
+
+
+def _in_temp(path: Path) -> bool:
+    """Throwaway folders (scripted agent runs, scratchpads) live in a temp directory, outside $HOME."""
+    temps = {Path(d).resolve() for d in (tempfile.gettempdir(), "/tmp", "/var/tmp")}
+    return not path.is_relative_to(home()) and any(path.is_relative_to(t) for t in temps)
 
 
 def _ceiling(path: Path, cfg: Config) -> Path:

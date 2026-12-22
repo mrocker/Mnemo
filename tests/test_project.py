@@ -44,6 +44,17 @@ def test_home_roots_and_above_are_never_projects(home, mkdir, config_toml):
             resolve(str(path), cfg)
 
 
+def test_folders_in_a_temp_directory_are_not_projects(home, tmp_path):
+    # pytest's tmp_path is inside the system temp directory; the fake $HOME is too, which keeps it usable
+    scratch = tmp_path / "scratchpad" / "judge-1"
+    (scratch / ".git").mkdir(parents=True)
+    with pytest.raises(ProjectError, match="temporary directory"):
+        resolve(str(scratch), config.load())
+    shop = home / "code/shop"
+    shop.mkdir(parents=True)
+    assert resolve(str(shop), config.load()) == shop
+
+
 def test_bare_name_lookup(mkdir, config_toml):
     shop = mkdir("code/shop")
     with pytest.raises(ProjectError, match="pass a path"):

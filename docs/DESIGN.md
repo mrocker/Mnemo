@@ -126,7 +126,7 @@ Takeaways:
 
 - **Project resolution.** `project` is a path, or a bare directory name under one of the configured `roots`. Mnemo resolves it to one directory:
   1. A bare name is looked up, case-insensitively, among the direct children of each root. If it isn't found, Mnemo returns an error listing close matches. Without `roots`, pass a path.
-  2. `$HOME`, each root, and their ancestors are never projects; Mnemo returns an error.
+  2. `$HOME`, each root, and their ancestors are never projects; Mnemo returns an error. Neither is a folder inside the system temp directory (`$TMPDIR`, `/tmp`, `/var/tmp`) and outside `$HOME`: scripted agent runs and scratchpads work there, and a handoff for a throwaway folder is clutter.
   3. The ceiling is whichever is nearest to the path: the git root, or the root's direct child (when the path is under a root). A git root at `$HOME` or above doesn't count. With neither, the path itself is the ceiling.
   4. Walk up from the path to the ceiling; the first directory that already has a memory store is the project. This finds subprojects with their own memories, like `mono/app`, without crossing project boundaries. If none has one, the ceiling is the project.
   5. The slug follows Claude Code's rule: every non-alphanumeric character of the absolute path becomes `-`.

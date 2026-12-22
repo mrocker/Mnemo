@@ -4,7 +4,7 @@ Run on 2026-12-21 against the criteria in §1 of [DESIGN.md](DESIGN.md), on a ma
 
 | # | Result | Evidence |
 |---|---|---|
-| V1 Consistent | **Pass** for Claude Code and agy; Codex passes through its fallback until its hook is trusted | Asked in the same project to quote, without tools, the start of their global memory and the injected handoff: all three quoted the same global memory; Claude Code and agy quoted the same "Stopped at". Codex had no handoff injected, because Codex skips a hook until the user trusts it in `/hooks`; its instructions make it call `get_state` first, which it did in V2 |
+| V1 Consistent | **Pass** | Asked in the same project to quote, without tools, the start of their global memory and the injected handoff: all three quoted the same global memory; Claude Code and agy quoted the same "Stopped at". Codex skips a hook until the user trusts it in `/hooks`, so at first it had no handoff injected and its instructions made it call `get_state` instead, as in V2; after the hook was trusted (2026-12-22) Codex quoted the injected handoff too |
 | V2 Handoff | **Pass**, both projects | See below |
 | V3 No drift | **Pass** | One line added to `global.md`; the next session of each agent answered from it |
 | V4 Light | **Pass** | Warm search 78 ms over 1,432 memory files in 49 sources; injections at most 4,096 bytes |
@@ -55,3 +55,4 @@ These describe the agents, not Mnemo, but anyone scripting acceptance runs will 
 - Codex runs a new SessionStart hook only after the user trusts it with `/hooks`.
 - Headless agy denies tool permissions it can't ask about. Allow Mnemo's tools for a session with `--settings '{"permissions":{"allow":["mcp(mnemo/*)"]}}'`.
 - Headless Claude Code needs `--allowedTools mcp__mnemo`.
+- Put throwaway test projects under `$HOME`. Since 2026-12-22 a folder inside the system temp directory is not a project (design §4.2), so the temp folders used in the runs above would now get no handoff.
