@@ -1,6 +1,7 @@
 """The MCP server and its five P1 tools (design §6). Only `mnemo serve` imports this module."""
 
 import functools
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,8 @@ from .text import language, t
 def build(agent: str) -> MCPServer:
     """A server whose writes are attributed to `agent`. Config is re-read on every call."""
     server = MCPServer("mnemo")
+    started = time.time_ns()
+    seen: dict[Path, int] = {}  # project -> mtime of the handoff this session last read or wrote
 
     def recall_tool(query: str, project: str, scope: str = "project") -> str:
         cfg = config.load()
@@ -41,12 +44,24 @@ def build(agent: str) -> MCPServer:
     def get_state(project: str) -> str:
         sync.sync_quietly()
         cfg = config.load()
-        return state.get(resolve(project, cfg), cfg)
+        where = resolve(project, cfg)
+        seen[where] = state.mtime(where)
+        return state.get(where, cfg)
 
     def update_state(project: str, doing: str, stopped_at: str, next: str, open_questions: str) -> str:
         cfg = config.load()
+        where = resolve(project, cfg)
+        # Before its first read, a session knows the page as it was at the start, from the session-start hook.
+        if (changed := state.mtime(where)) > seen.get(where, started):
+            seen[where] = changed
+            raise ValueError(
+                "not saved: the handoff changed after this session last read it. Merge what still holds "
+                f"from the current page into yours, then call update_state again.\n\n{state.get(where, cfg)}"
+            )
         fields = {"doing": doing, "stopped_at": stopped_at, "next": next, "open_questions": open_questions}
-        return state.update(resolve(project, cfg), agent, cfg, **fields)
+        text = state.update(where, agent, cfg, **fields)
+        seen[where] = state.mtime(where)
+        return text
 
     lang = language(config.load())  # tool descriptions are fixed when the agent connects
     tools = {"recall": recall_tool, "read": read, "remember": remember, "get_state": get_state, "update_state": update_state}

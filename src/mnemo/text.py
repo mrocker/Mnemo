@@ -39,7 +39,6 @@ STRINGS = {
             "Rewrite the project's handoff state before you stop. All four sections are required (empty "
             "strings are fine); the whole page is replaced, so leave out anything outdated."
         ),
-        "generated": "<!-- Copied by Mnemo from ~/.mnemo/global.md: edit that file, not this section. -->",
         "global_md": """\
 Global memory, shared by all your coding agents through Mnemo. When a project memory disagrees with this file, \
 this file wins: projects may still hold stale copies of global preferences.
@@ -96,7 +95,6 @@ this file wins: projects may still hold stale copies of global preferences.
             "读取项目的交接状态：在做什么、上次停在哪、下一步、未决问题。开场没看到「Mnemo 交接」段时，先调用它。"
         ),
         "tool_update_state": "收工前重写项目的交接状态。四段都必填（可以传空字符串）；整页替换，过时的内容不要再写。",
-        "generated": "<!-- 由 Mnemo 从 ~/.mnemo/global.md 复制而来：请改那个文件，不要改这一段。 -->",
         "global_md": """\
 全局记忆，通过 Mnemo 由你所有的编码 Agent 共享。和项目记忆冲突时，以本文件为准：各项目里可能还留着全局偏好的旧副本。
 

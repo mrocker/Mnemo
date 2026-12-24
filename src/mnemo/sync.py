@@ -4,12 +4,13 @@ import re
 import sys
 from pathlib import Path
 
-from . import agents, config
+from . import agents
 from .config import home, mnemo_dir
 from .store import atomic_write
-from .text import language, t
 
 BEGIN, END = "<!-- mnemo:begin -->", "<!-- mnemo:end -->"
+# Always English: agents with different locales share these files, and would keep rewriting a translated line.
+NOTE = "<!-- Copied by Mnemo from ~/.mnemo/global.md: edit that file, not this section. -->"
 SECTION = re.compile(re.escape(BEGIN) + ".*?" + re.escape(END), re.S)
 
 
@@ -17,8 +18,8 @@ def canonical() -> Path:
     return mnemo_dir() / "global.md"
 
 
-def section(content: str, lang: str) -> str:
-    return f"{BEGIN}\n{t('generated', lang)}\n{content.strip()}\n{END}"
+def section(content: str) -> str:
+    return f"{BEGIN}\n{NOTE}\n{content.strip()}\n{END}"
 
 
 def put(text: str, block: str, pattern: re.Pattern[str]) -> str:
@@ -40,7 +41,7 @@ def sync() -> list[Path]:
     """Rewrite every generated section that differs from the canonical file. Files without one are left alone."""
     if not canonical().is_file():
         return []
-    block = section(canonical().read_text(encoding="utf-8"), language(config.load()))
+    block = section(canonical().read_text(encoding="utf-8"))
     changed = []
     for agent in agents.BUILT_IN.values():
         path = home() / agent.instructions

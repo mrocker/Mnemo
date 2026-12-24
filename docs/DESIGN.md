@@ -44,7 +44,7 @@ Any agent entering any project knows three things from its first reply, without 
 | D2 | Where handoff state lives | **Centrally**, in `~/.mnemo/projects/<slug>/state.md`: one page per project, overwritten on change | In the project repo: touches every repo and dirties `git status`. In Claude's memory directory: Claude may rewrite it while tidying its memories |
 | D3 | Shape of the global layer | **One short canonical file**, `~/.mnemo/global.md` (8 KB max), included by every agent's global instructions. Agents can only propose changes through an inbox; the user merges them | The full set of user/feedback memories: exceeds agy's 24 KB per-file limit and its total rule budget |
 | D4 | Search | **Pure-Python full scan at query time** (benchmarks in Appendix A). Returns candidates; the calling model decides what to read | ripgrep: an extra dependency for no real gain. An index or vector store: unneeded at this scale; revisit at 10× the volume or if recall is visibly poor |
-| D5 | Concurrency | **Advisory leases** that warn but never block (P2). Every write is an atomic replace. Writing an entry and its MEMORY.md line takes one file lock, and re-checks the index's mtime before replacing it. state.md is rewritten whole and needs no lock | Hard locks: deadlocks, expiry, and stale locks after a crash |
+| D5 | Concurrency | **Advisory leases** that warn but never block (P2). Every write is an atomic replace. Writing an entry and its MEMORY.md line takes one file lock, and re-checks the index's mtime before replacing it. state.md is rewritten whole and needs no lock, but `update_state` won't replace a page that changed after the session last saw it (§4.3) | Hard locks: deadlocks, expiry, and stale locks after a crash |
 | D6 | Read at start, write at end, project detection | **Start**: a hook where the agent has one; otherwise the instruction in the global layer. **End**: the instruction, for every agent. **Project**: every tool takes an explicit `project` | A Stop hook that forces write-back: an extra round on every stop |
 | D7 | Stack | **Python ≥ 3.11 and the official MCP SDK** (v2, `MCPServer`), over stdio. Published on PyPI and installed with `uv tool install` or `pipx`; the command is `mnemo` | TypeScript or Rust: no clear benefit |
 | D8 | Agent support | **An adapter table**: one data entry per agent (global instruction file, how it includes the global layer, MCP registration, hook config and output format, native memory location). Adding an agent means adding an entry | A plugin system: more machinery than a data table needs |
@@ -97,7 +97,7 @@ Takeaways:
 
 - **Canonical file and inclusion.** The canonical file is `~/.mnemo/global.md`. It is personal data and never goes in the repo. How each built-in agent includes it:
   - Claude Code: one line, `@~/.mnemo/global.md`, in `~/.claude/CLAUDE.md`.
-  - Codex and agy: a generated section in their global instruction file, between `<!-- mnemo:begin -->` and `<!-- mnemo:end -->`, holding a copy of the canonical file. Everything outside the markers is left alone. No symlinks: users often already have content in these files, and symlinks need extra permissions on Windows.
+  - Codex and agy: a generated section in their global instruction file, between `<!-- mnemo:begin -->` and `<!-- mnemo:end -->`, holding a copy of the canonical file. The line that says it is a copy is always English: agents with different locales share these files, and a translated line would be rewritten each time another agent starts. Everything outside the markers is left alone. No symlinks: users often already have content in these files, and symlinks need extra permissions on Windows.
   - Other agents include or read `~/.mnemo/global.md` themselves.
 - **Sync.** On every mnemo start (`serve`, `session-start`) and every `get_state`, Mnemo compares each generated section with the canonical file and rewrites the section if they differ. It compares content, not mtime, because the rest of the file may be edited too. Changes reach each agent in its next session. `mnemo sync` does the same on demand.
 - **Template.** If `global.md` doesn't exist, `install` creates it from a template in the user's locale: empty sections for who I am, how I work, hard rules and design principles, followed by the usage conventions below. The first line says that this file wins over project memories when they conflict, since projects may still hold stale copies of global preferences.
@@ -144,7 +144,8 @@ Takeaways:
 
 ### 4.3 Task layer (handoff)
 
-- **`state.md`.** One page per project; format in §5.3. `update_state` rewrites the whole page; all four sections are required and may be empty. There is no per-section merge: merging leaves the previous agent's stale sections under a fresh timestamp, where they look current. A whole-page rewrite also needs no read-modify-write, so an atomic replace is enough and no lock is needed.
+- **`state.md`.** One page per project; format in §5.3. `update_state` rewrites the whole page; all four sections are required and may be empty. There is no per-section merge: merging leaves the previous agent's stale sections under a fresh timestamp, where they look current. Every write is an atomic replace, so no lock is needed.
+- **No blind overwrite.** When two agents work on one project, the later rewrite would drop what the other just saved; this happened in the trial. So each MCP server process, one per agent session, remembers the mtime of the page it last read or wrote, or its own start time before that. If the page is newer, `update_state` saves nothing and returns an error with the current page; the agent merges it and calls again. This lives in memory only. `mnemo state` on the command line runs once and has no session, so it doesn't check.
 - **Injection at start.** Produced by `mnemo session-start`; see §7.
 - **Write-back at end.** By instruction, not forced by a Stop hook.
 - **Fallback: `recover` (P2).**
@@ -239,7 +240,7 @@ The caller's identity is fixed at registration, `mnemo serve --agent <name>`, so
 | `read` | P1 | `path`, which must be inside a known source; or `name` plus `project` | Full text |
 | `remember` | P1 | `name` (file name without `.md`), `description`, `type` (`user`, `feedback`, `project` or `reference`, as in Claude Code), `body`; `project`; `scope`, `project` (default) or `global` | Path written; for `scope=global`, "added to inbox" |
 | `get_state` | P1 | `project` | Full state.md, or "no handoff yet" |
-| `update_state` | P1 | `project`; `doing`, `stopped_at`, `next`, `open_questions`, all required, may be empty; rewrites the whole page | Full text as written |
+| `update_state` | P1 | `project`; `doing`, `stopped_at`, `next`, `open_questions`, all required, may be empty; rewrites the whole page | Full text as written; if the page changed after this session last saw it, an error with the current page, and nothing is saved |
 | `claim` / `release` | P2 | `project`, `intent`, `ttl` (default 2h) | Lease info |
 | `recover` | P2 | `project`, optional `agent` | Path of the handoff brief |
 
@@ -344,7 +345,7 @@ All paths derive from `~`; there are no path settings. Tests point `HOME` at a t
 |---|---|
 | Claude Code changes its memory directory path or format | Identity is the file name; frontmatter only needs `description` and `type`; path rules live in `project.py` |
 | Codex and agy transcript formats are private and may change | Only `recover` (P2) reads them; it's a fallback, so breaking it doesn't affect the main path |
-| Several agents, or Claude Code's native memory, write the same file at once | Atomic replace; one file lock per store over an entry and its MEMORY.md line stops other Mnemo processes, and an mtime re-check before replacing catches Claude Code's native writes; state.md is rewritten whole and needs no lock |
+| Several agents, or Claude Code's native memory, write the same file at once | Atomic replace; one file lock per store over an entry and its MEMORY.md line stops other Mnemo processes, and an mtime re-check before replacing catches Claude Code's native writes; `update_state` refuses to replace a state.md the session hasn't seen (§4.3) |
 | The global layer outgrows the context budget | Canonical file 8 KB max; injection 4 KB max |
 | `global.md` conflicts with stale copies in project memories | The canonical file states that it wins |
 | Memory quality varies across agents | Each entry records its agent; stale entries get overwritten on sight; global changes go through the inbox |

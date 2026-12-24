@@ -3,10 +3,11 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-from mnemo import store
+from mnemo import state, store
 from mnemo.server import build
 
 FIXTURES = Path(__file__).parent / "fixtures" / "memories"
@@ -67,6 +68,32 @@ def test_state_round_trip(home, mkdir):
     assert text(call(server, "get_state", project=shop)) == "No handoff yet."
     call(server, "update_state", project=shop, doing="auth", stopped_at="tests", next="ship", open_questions="")
     assert "agent: claude" in text(call(server, "get_state", project=shop))
+
+
+@pytest.mark.parametrize("last_seen", ["start", "read", "write"])
+def test_update_state_never_replaces_a_page_the_session_has_not_seen(home, mkdir, last_seen):
+    shop = mkdir("code/shop")
+    page = state.path(shop)
+
+    def save(server, doing):
+        return call(server, "update_state", project=str(shop), doing=doing, stopped_at="", next="", open_questions="")
+
+    save(build("claude"), "plan")
+    agy, claude = build("agy"), build("claude")
+    if last_seen == "read":
+        call(agy, "get_state", project=str(shop))
+    if last_seen == "write":
+        assert not save(agy, "review").is_error  # an older page is no conflict
+        call(claude, "get_state", project=str(shop))
+    save(claude, "push pending")
+    later = page.stat().st_mtime_ns + 10**9  # some file systems have coarse timestamps
+    os.utime(page, ns=(later, later))
+
+    refused = save(agy, "review done")
+    assert refused.is_error and "not saved" in text(refused) and "push pending" in text(refused)
+    assert "push pending" in page.read_text()
+    assert not save(agy, "push pending; review done").is_error  # it has seen the page now
+    assert "push pending; review done" in page.read_text()
 
 
 def test_global_and_all_scopes_work_outside_a_project(home, mkdir, memories, config_toml):

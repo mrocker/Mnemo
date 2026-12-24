@@ -53,7 +53,7 @@ def plan(command: str) -> tuple[list[Step], list[str]]:
         if agent.include == "import":
             what, new = "include ~/.mnemo/global.md", sync.put(old, IMPORT, IMPORT_LINE) if installing else sync.cut(old, IMPORT_LINE)
         else:
-            block = sync.section(content, lang)
+            block = sync.section(content)
             what, new = "generated copy of ~/.mnemo/global.md", sync.put(old, block, sync.SECTION) if installing else sync.cut(old, sync.SECTION)
         if new != old:
             steps.append(Step(f"{agent.label}: {what}", path, new))

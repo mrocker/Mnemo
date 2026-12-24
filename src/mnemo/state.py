@@ -20,6 +20,11 @@ def get(project: Path, cfg: Config) -> str:
     return p.read_text(encoding="utf-8") if p.is_file() else t("no_state", language(cfg))
 
 
+def mtime(project: Path) -> int:
+    p = path(project)
+    return p.stat().st_mtime_ns if p.is_file() else 0
+
+
 def update(project: Path, agent: str, cfg: Config, **fields: str) -> str:
     """Rewrite the whole page. All four fields are required and may be empty: no merging,
     so nothing stale from the previous agent survives under a fresh timestamp."""

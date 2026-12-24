@@ -45,7 +45,7 @@ Mnemo 让编码 Agent 在你所有的项目上共用一套记忆和交接状态�
 | D2 | 交接状态放哪 | **集中放**在 `~/.mnemo/projects/<slug>/state.md`，一个项目一页，有变化就原地覆盖 | 放进项目仓库：每个仓库都要写，还会污染 `git status`。放进 Claude 记忆目录：Claude 整理记忆时可能把它改掉 |
 | D3 | 全局层的形态 | **一份精简正本** `~/.mnemo/global.md`（8KB 以内），各家的全局指令都引用它。Agent 想改全局层只能先投进收件箱，由用户合并 | 直接用全部 user/feedback 记忆：会超出 agy 单文件 24KB 的上限和规则总量预算 |
 | D4 | 检索方式 | **查询时用纯 Python 全文扫描**（实测数据见附录 A）。返回候选，读哪条由调用方的模型判断 | ripgrep：多一个依赖，没有实际收益。索引或向量库：当前体量用不上，等总量涨到 10 倍或者召回明显不准时再考虑 |
-| D5 | 并发控制 | **轻量租约**，只提示，不拦截（P2）。写文件一律原子替换。写记忆和它在 MEMORY.md 里的索引行，共用一把文件锁，替换索引前再比一次它的 mtime。state.md 整页重写，不用加锁 | 强制锁：要处理死锁和过期，Agent 崩溃后锁会残留 |
+| D5 | 并发控制 | **轻量租约**，只提示，不拦截（P2）。写文件一律原子替换。写记忆和它在 MEMORY.md 里的索引行，共用一把文件锁，替换索引前再比一次它的 mtime。state.md 整页重写，不用加锁，但如果这一页在本会话上次看到之后又变过，`update_state` 不会覆盖它（见 4.3） | 强制锁：要处理死锁和过期，Agent 崩溃后锁会残留 |
 | D6 | 开场读、收工写、项目识别 | **开场读**：有 hook 的用 hook，否则靠全局层里的指令。**收工写**：各家都靠指令。**项目识别**：所有工具都显式传 `project` | 用 Stop hook 强制写回：每次停下都要多跑一轮 |
 | D7 | 技术栈 | **Python ≥ 3.11 + 官方 MCP SDK**（v2，`MCPServer`），走 stdio。发布到 PyPI，用 `uv tool install` 或 `pipx` 安装，命令叫 `mnemo` | TypeScript 或 Rust：看不到明显收益 |
 | D8 | Agent 支持方式 | **一张适配器表**，每个 Agent 一条数据：全局指令文件、怎么引用全局层、MCP 注册方式、hook 配置和输出格式、原生记忆位置。新增一个 Agent 就是加一条数据 | 插件机制：一张数据表就够了，用不着这套机制 |
@@ -98,7 +98,7 @@ Mnemo 让编码 Agent 在你所有的项目上共用一套记忆和交接状态�
 
 - **正本和引用方式。** 正本是 `~/.mnemo/global.md`，属于个人数据，不进仓库。内置 Agent 这样引用它：
   - Claude Code：在 `~/.claude/CLAUDE.md` 里加一行 `@~/.mnemo/global.md`。
-  - Codex 和 agy：在各自的全局指令文件里维护一段生成区，用 `<!-- mnemo:begin -->` 和 `<!-- mnemo:end -->` 包起来，内容是正本的副本。标记以外的内容一概不动。不用软链接：用户的这些文件里往往已经有内容，而且 Windows 上建软链接要额外权限。
+  - Codex 和 agy：在各自的全局指令文件里维护一段生成区，用 `<!-- mnemo:begin -->` 和 `<!-- mnemo:end -->` 包起来，内容是正本的副本。其中说明“这是副本”的那一行固定用英文：不同 locale 的 Agent 共用这些文件，如果跟着翻译，每换一个 Agent 启动就会重写一次。标记以外的内容一概不动。不用软链接：用户的这些文件里往往已经有内容，而且 Windows 上建软链接要额外权限。
   - 其他 Agent 自己引用或读取 `~/.mnemo/global.md`。
 - **同步。** mnemo 每次启动（`serve`、`session-start`）和每次 `get_state` 时，把各个生成区和正本比一下，不一致就重写生成区。比内容而不比 mtime，因为文件的其他部分也可能被改。改动在各 Agent 的下次会话生效。`mnemo sync` 用来手动触发。
 - **模板。** `global.md` 不存在时，`install` 按用户的 locale 从模板创建它：几段留空的小节（我是谁、我怎么干活、硬性规则、设计原则），后面跟着下面的使用约定。第一行写明"和项目记忆冲突时，以本文件为准"，因为各项目里可能还留着全局偏好的旧副本。
@@ -144,7 +144,8 @@ Mnemo 让编码 Agent 在你所有的项目上共用一套记忆和交接状态�
 
 ### 4.3 任务层（交接）
 
-- **`state.md`。** 一个项目一页，格式见 5.3。`update_state` 每次整页重写，四段都必填，可以为空。不做分段合并：合并会把前一个 Agent 已经过时的段落留在新的时间戳下面，看起来像新内容。整页重写也不需要读-改-写，原子替换就够了，不用加锁。
+- **`state.md`。** 一个项目一页，格式见 5.3。`update_state` 每次整页重写，四段都必填，可以为空。不做分段合并：合并会把前一个 Agent 已经过时的段落留在新的时间戳下面，看起来像新内容。每次写入都是原子替换，不用加锁。
+- **不盲目覆盖。** 两个 Agent 同时做一个项目时，后写的会冲掉对方刚存的内容，试用中真的发生过。所以每个 MCP 服务进程（一个 Agent 会话一个）会记住自己上次读或写这一页时的 mtime，还没读写过就用进程的启动时间。如果这一页比它新，`update_state` 就不保存，返回错误并附上当前内容，由 Agent 合并后再调用一次。这个记录只在内存里。命令行的 `mnemo state` 每次单独运行，没有会话，所以不做这个检查。
 - **开场注入。** 由 `mnemo session-start` 生成，见第 7 节。
 - **收工写回。** 靠指令，不用 Stop hook 强制。
 - **兜底：`recover`（P2）。**
@@ -239,7 +240,7 @@ agent: codex
 | `read` | P1 | `path`，必须在已知来源内；或 `name` 加 `project` | 全文 |
 | `remember` | P1 | `name`（文件名，不含 `.md`）、`description`、`type`（`user`、`feedback`、`project` 或 `reference`，和 Claude Code 一致）、`body`；`project`；`scope`，`project`（默认）或 `global` | 写入路径；`scope=global` 时返回"已进收件箱" |
 | `get_state` | P1 | `project` | state.md 全文，没有就返回"还没有交接记录" |
-| `update_state` | P1 | `project`；`doing`、`stopped_at`、`next`、`open_questions`，都必填，可以为空；整页重写 | 写入后的全文 |
+| `update_state` | P1 | `project`；`doing`、`stopped_at`、`next`、`open_questions`，都必填，可以为空；整页重写 | 写入后的全文；如果这一页在本会话上次看到之后又变过，就返回错误并附上当前内容，不保存 |
 | `claim` / `release` | P2 | `project`、`intent`、`ttl`（默认 2h） | 租约信息 |
 | `recover` | P2 | `project`，可选 `agent` | 接手简报的文件路径 |
 
@@ -344,7 +345,7 @@ P1 估算约 1,110 行，只作参考，不设上限。实际明显超出时，�
 |---|---|
 | Claude Code 改了记忆目录的路径或格式 | 条目身份只认文件名，frontmatter 只依赖 `description` 和 `type`；路径规则集中在 `project.py` 一处 |
 | Codex、agy 的会话格式不公开，随时可能变 | 只有 `recover`（P2）会读它们，属于兜底功能，坏了不影响主路 |
-| 多个 Agent 或 Claude Code 原生记忆同时写同一个文件 | 原子替换；每个记忆库一把文件锁，罩住记忆和它的 MEMORY.md 索引行，挡住其他 Mnemo 进程，替换前的 mtime 复核挡住 Claude Code 的原生写入；state.md 整页重写，不需要锁 |
+| 多个 Agent 或 Claude Code 原生记忆同时写同一个文件 | 原子替换；每个记忆库一把文件锁，罩住记忆和它的 MEMORY.md 索引行，挡住其他 Mnemo 进程，替换前的 mtime 复核挡住 Claude Code 的原生写入；会话没看过的 state.md，`update_state` 不会覆盖（见 4.3） |
 | 全局层超出上下文预算 | 正本 8KB 以内，开场注入 4KB 以内 |
 | `global.md` 和项目记忆里的旧副本冲突 | 正本里写明"冲突时以本文件为准" |
 | 各 Agent 写出来的记忆质量参差不齐 | 每条标明来源 agent；发现过期就当场覆盖；全局层的改动走收件箱 |

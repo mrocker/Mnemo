@@ -114,9 +114,15 @@ def test_global_md_changes_reach_generated_sections_on_the_next_start(home, bin)
     assert sync.sync() == []  # already in step
 
 
-def test_section_follows_the_locale(home, bin, monkeypatch):
+def test_the_template_follows_the_locale(home, bin, monkeypatch):
     monkeypatch.setenv("LANG", "zh_CN.UTF-8")
     bin("codex")
     install.apply(install.plan("install")[0], "install")
     assert "## 记忆与交接（Mnemo）" in (home / ".mnemo/global.md").read_text()
-    assert "<!-- 由 Mnemo 从 ~/.mnemo/global.md 复制而来" in (home / ".codex/AGENTS.md").read_text()
+
+
+def test_agents_with_different_locales_leave_generated_sections_alone(home, bin, monkeypatch):
+    bin("codex", "agy")
+    install.apply(install.plan("install")[0], "install")
+    monkeypatch.setenv("LANG", "zh_CN.UTF-8")
+    assert sync.sync() == []
